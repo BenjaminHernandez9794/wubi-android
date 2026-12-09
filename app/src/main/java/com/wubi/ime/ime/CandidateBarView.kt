@@ -1,0 +1,195 @@
+package com.wubi.ime.ime
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import com.wubi.ime.engine.ComposeContext
+
+/**
+ * 候选栏（自绘）：
+ * - 组字时：左侧编码小标签，后面是当前页候选（右侧灰字为五笔编码/逐码提示），可横向拖动，右端 ‹ › 翻页
+ * - 空闲时：工具栏（模式切换、设置、收起键盘）
+ */
+class CandidateBarView(context: Context) : View(context) {
+
+    interface Listener {
+        fun onCandidate(index: Int)
+        fun onPage(next: Boolean)
+        fun onModeClick()
+        fun onSettingsClick()
+        fun onHideClick()
+    }
+
+    var listener: Listener? = null
+    var theme: KeyboardTheme = KeyboardTheme.of(context)
+        set(v) { field = v; invalidate() }
+
+    var ctx: ComposeContext = ComposeContext.EMPTY
+        set(v) { field = v; scrollX0 = 0f; layoutCandidates(); invalidate() }
+    var modeLabel: String = "混输"
+        set(v) { field = v; invalidate() }
+
+    private val dp = resources.displayMetrics.density
+    private val barHeight = (46 * dp).toInt()
+    private val arrowW = 36 * dp
+
+    private val bgPaint = Paint()
+    private val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val candPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 19 * dp }
+    private val commentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 11 * dp; typeface = Typeface.MONOSPACE
+    }
+    private val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 13 * dp; typeface = Typeface.MONOSPACE
+    }
+    private val toolPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15 * dp; textAlign = Paint.Align.CENTER }
+
+    private class Slot(val index: Int, var left: Float, var right: Float)
+    private val slots = ArrayList<Slot>()
+    private var contentStart = 0f
+    private var contentWidth = 0f
+    private var scrollX0 = 0f
+
+    private val tools = arrayOf(RectF(), RectF(), RectF())
+    private val tmp = RectF()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), barHeight)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        layoutCandidates()
+        val tw = w / 3f
+        for (i in 0..2) tools[i].set(i * tw, 0f, (i + 1) * tw, h.toFloat())
+    }
+
+    private fun layoutCandidates() {
+        slots.clear()
+        val code = ctx.input
+        contentStart = 10 * dp + if (code.isNotEmpty()) codePaint.measureText(code) + 14 * dp + 6 * dp else 0f
+        var x = 0f
+        ctx.candidates.forEachIndexed { i, c ->
+            val w = candPaint.measureText(c.text) +
+                (if (c.comment.isNotEmpty()) commentPaint.measureText(c.comment) + 3 * dp else 0f) + 18 * dp
+            slots += Slot(i, x, x + w)
+            x += w + 2 * dp
+        }
+        contentWidth = x
+    }
+
+    private fun candAreaRight(): Float = width - if (ctx.hasPrev || ctx.hasNext) arrowW * 2 else 0f
+
+    override fun onDraw(canvas: Canvas) {
+        bgPaint.color = theme.bar
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        bgPaint.color = theme.barLine
+        canvas.drawRect(0f, height - 1 * dp, width.toFloat(), height.toFloat(), bgPaint)
+        if (ctx.composing) drawCandidates(canvas) else drawTools(canvas)
+    }
+
+    private fun drawCandidates(canvas: Canvas) {
+        val cy = height / 2f
+        val code = ctx.input
+        if (code.isNotEmpty()) {
+            val w = codePaint.measureText(code) + 14 * dp
+            tmp.set(10 * dp, cy - 11 * dp, 10 * dp + w, cy + 11 * dp)
+            chipPaint.color = theme.mintSoft
+            canvas.drawRoundRect(tmp, 7 * dp, 7 * dp, chipPaint)
+            codePaint.color = theme.mintDark
+            canvas.drawText(code, tmp.left + 7 * dp, cy - (codePaint.descent() + codePaint.ascent()) / 2, codePaint)
+        }
+        val right = candAreaRight()
+        canvas.save()
+        canvas.clipRect(contentStart, 0f, right, height.toFloat())
+        val base = cy - (candPaint.descent() + candPaint.ascent()) / 2
+        for (s in slots) {
+            val l = contentStart + s.left - scrollX0
+            val r = contentStart + s.right - scrollX0
+            if (r < contentStart || l > right) continue
+            val c = ctx.candidates[s.index]
+            val on = s.index == ctx.highlighted
+            if (on) {
+                chipPaint.color = theme.mintSoft
+                tmp.set(l, cy - 16 * dp, r, cy + 16 * dp)
+                canvas.drawRoundRect(tmp, 9 * dp, 9 * dp, chipPaint)
+            }
+            candPaint.color = if (on) theme.mintDark else theme.text
+            candPaint.isFakeBoldText = on
+            canvas.drawText(c.text, l + 9 * dp, base, candPaint)
+            if (c.comment.isNotEmpty()) {
+                commentPaint.color = theme.muted
+                canvas.drawText(c.comment, l + 9 * dp + candPaint.measureText(c.text) + 3 * dp, base, commentPaint)
+            }
+        }
+        canvas.restore()
+        if (ctx.hasPrev || ctx.hasNext) {
+            bgPaint.color = theme.barLine
+            canvas.drawRect(right, 10 * dp, right + 1 * dp, height - 10 * dp, bgPaint)
+            toolPaint.textSize = 20 * dp
+            val y = cy - (toolPaint.descent() + toolPaint.ascent()) / 2
+            toolPaint.color = if (ctx.hasPrev) theme.subText else theme.barLine
+            canvas.drawText("‹", right + arrowW / 2, y, toolPaint)
+            toolPaint.color = if (ctx.hasNext) theme.subText else theme.barLine
+            canvas.drawText("›", right + arrowW * 1.5f, y, toolPaint)
+        }
+    }
+
+    private fun drawTools(canvas: Canvas) {
+        val labels = arrayOf("✎ $modeLabel", "⚙ 设置", "⌄ 收起")
+        toolPaint.textSize = 14 * dp
+        for (i in 0..2) {
+            val r = tools[i]
+            toolPaint.color = if (i == 0) theme.mintDark else theme.subText
+            canvas.drawText(labels[i], r.centerX(), r.centerY() - (toolPaint.descent() + toolPaint.ascent()) / 2, toolPaint)
+        }
+    }
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var lastX = 0f
+    private var dragging = false
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; lastX = e.x; dragging = false }
+            MotionEvent.ACTION_MOVE -> {
+                if (ctx.composing && !dragging && kotlin.math.abs(e.x - downX) > touchSlop) dragging = true
+                if (dragging) {
+                    val maxScroll = (contentWidth - (candAreaRight() - contentStart)).coerceAtLeast(0f)
+                    scrollX0 = (scrollX0 - (e.x - lastX)).coerceIn(0f, maxScroll)
+                    invalidate()
+                }
+                lastX = e.x
+            }
+            MotionEvent.ACTION_UP -> if (!dragging) click(e.x)
+        }
+        return true
+    }
+
+    private fun click(x: Float) {
+        val l = listener ?: return
+        if (!ctx.composing) {
+            when (tools.indexOfFirst { x >= it.left && x < it.right }) {
+                0 -> l.onModeClick()
+                1 -> l.onSettingsClick()
+                2 -> l.onHideClick()
+            }
+            return
+        }
+        val right = candAreaRight()
+        if (x >= right) {
+            val next = x >= right + arrowW
+            if ((next && ctx.hasNext) || (!next && ctx.hasPrev)) l.onPage(next)
+            return
+        }
+        val cx = x - contentStart + scrollX0
+        slots.firstOrNull { cx >= it.left && cx <= it.right }?.let { l.onCandidate(it.index) }
+    }
+}

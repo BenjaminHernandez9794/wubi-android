@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.cxx/
+.DS_Store
+captures/
+*.jks
+!app/dev.p12

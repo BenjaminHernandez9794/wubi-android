@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --mint:#2DB39E; --mint-d:#127D6C; --mint-soft:#E3F6F1; --mint-line:#BFE9DF;
+    --ink:#22313F; --ink2:#5B6B7A; --muted:#9AA7B4;
+    --font:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei UI",sans-serif;
+    --mono:"DejaVu Sans Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font);background:#EEF3F2;color:var(--ink);width:1720px;padding:44px 52px 52px}
+  h1{font-size:30px;font-weight:700;letter-spacing:1px}
+  h1 span{color:var(--mint)}
+  .sub{color:var(--ink2);margin-top:6px;font-size:15px}
+  .phones{display:flex;gap:34px;margin-top:30px;align-items:flex-start}
+  .col{width:380px}
+  .cap{font-size:16px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:9px}
+  .cap::before{content:"";width:6px;height:17px;border-radius:3px;background:var(--mint)}
+  .note{font-size:12.5px;color:var(--ink2);margin-top:12px;line-height:1.75}
+  .note b{color:var(--ink)}
+
+  .phone{width:380px;height:780px;border-radius:44px;background:#1B2126;padding:10px;box-shadow:0 18px 40px rgba(34,49,63,.18)}
+  .screen{width:100%;height:100%;border-radius:35px;overflow:hidden;position:relative;display:flex;flex-direction:column;background:#F6F8F9}
+  .status{height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-size:13px;font-weight:600}
+  .app{flex:1;padding:8px 14px;display:flex;flex-direction:column;gap:10px}
+  .appbar{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;padding:4px 2px 8px;border-bottom:1px solid #E5EAEE}
+  .avatar{width:30px;height:30px;border-radius:50%;background:#CDE7E1}
+  .bub{max-width:76%;padding:8px 12px;border-radius:14px;font-size:14px;line-height:1.5}
+  .bub.l{background:#fff;align-self:flex-start;border-top-left-radius:4px}
+  .bub.r{background:#D2F1E8;align-self:flex-end;border-top-right-radius:4px}
+  .field{margin-top:auto;background:#fff;border-radius:20px;padding:9px 14px;font-size:14.5px;display:flex;align-items:center;gap:1px;border:1px solid #E1E7EB}
+  .field .comp{border-bottom:1.5px dotted var(--mint);color:var(--ink)}
+  .field .cur{width:1.5px;height:17px;background:var(--mint)}
+  .field .send{margin-left:auto;font-size:13px;color:#fff;background:var(--mint);border-radius:12px;padding:3px 10px}
+
+  /* keyboard */
+  .kb{background:#E9EEF0;padding:0 0 18px}
+  .cbar{height:46px;display:flex;align-items:center;padding:0 6px 0 10px;gap:2px;background:#F7FAFA;border-bottom:1px solid #DCE4E7}
+  .code{font-family:var(--mono);font-size:13px;color:var(--mint-d);background:var(--mint-soft);border-radius:7px;padding:2px 7px;margin-right:4px}
+  .cand{display:flex;align-items:baseline;gap:3px;padding:6px 9px;border-radius:9px;white-space:nowrap}
+  .cand .t{font-size:18px}
+  .cand .k{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .cand .k.h{color:var(--mint)}
+  .cand.on{background:var(--mint-soft)}
+  .cand.on .t{color:var(--mint-d);font-weight:600}
+  .cands{display:flex;overflow:hidden;flex:1}
+  .more{width:34px;height:34px;display:grid;place-items:center;color:var(--ink2);font-size:16px;border-left:1px solid #DCE4E7;margin-left:2px}
+  .tools{height:46px;display:flex;align-items:center;justify-content:space-around;background:#F7FAFA;border-bottom:1px solid #DCE4E7;color:var(--ink2);font-size:12.5px}
+  .tools div{display:flex;flex-direction:column;align-items:center;gap:1px}
+  .tools i{font-style:normal;font-size:17px;color:var(--ink)}
+  .tools .on i{color:var(--mint)}
+  .rows{padding:8px 4px 0}
+  .r{display:flex;gap:6px;justify-content:center;margin-bottom:10px}
+  .key{width:31px;height:46px;background:#fff;border-radius:7px;box-shadow:0 1px 0 #C3CDD2;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;font-size:19px;color:var(--ink)}
+  .key .sup{position:absolute;top:2px;right:4px;font-size:9px;color:var(--muted)}
+  .key .rad{font-size:9px;color:var(--mint-d);line-height:1;margin-top:1px;letter-spacing:-.5px}
+  .key.big .l{font-size:15px;line-height:1}
+  .fn{background:#D5DDE1;font-size:14px;color:var(--ink2)}
+  .w2{width:46px}.w3{width:52px}.sp{flex:1;max-width:160px;font-size:13px;color:var(--ink2)}
+  .enter{background:var(--mint);color:#fff;font-size:14px}
+  .pop{position:absolute;bottom:52px;left:-10px;background:#fff;border-radius:10px;box-shadow:0 6px 18px rgba(34,49,63,.22);display:flex;padding:4px;gap:2px;z-index:3}
+  .pop span{width:34px;height:40px;display:grid;place-items:center;border-radius:7px;font-size:19px}
+  .pop span.on{background:var(--mint);color:#fff}
+
+  /* dark */
+  .dark .screen{background:#11181C}
+  .dark .status{color:#DDE5E8}
+  .dark .appbar{color:#E6ECEE;border-color:#243037}
+  .dark .avatar{background:#244A43}
+  .dark .bub.l{background:#1D272D;color:#DDE5E8}
+  .dark .bub.r{background:#1E4A41;color:#E6F5F1}
+  .dark .field{background:#1D272D;border-color:#2A363D;color:#E6ECEE}
+  .dark .field .comp{color:#7FE3CF}
+  .dark .kb{background:#161E22}
+  .dark .cbar,.dark .tools{background:#1A2328;border-color:#263239}
+  .dark .cand .t{color:#E6ECEE}
+  .dark .cand.on{background:#1F4740}
+  .dark .cand.on .t{color:#7FE3CF}
+  .dark .code{background:#1F4740;color:#7FE3CF}
+  .dark .more{border-color:#263239;color:#9DB0B8}
+  /* expanded panel */
+  .panel{background:#1A2328;height:268px;padding:6px 8px 0;display:flex;flex-direction:column}
+  .ptabs{display:flex;gap:6px;font-size:12px;color:#9DB0B8;padding:4px 2px 8px}
+  .ptabs span{padding:3px 10px;border-radius:10px;background:#222D33}
+  .ptabs span.on{background:#1F4740;color:#7FE3CF}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1}
+  .g{background:#222D33;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+  .g .t{font-size:17px;color:#E6ECEE}
+  .g .k{font-family:var(--mono);font-size:10px;color:#7E929B}
+  .g.on{background:#1F4740}.g.on .t{color:#7FE3CF}
+  .pfoot{display:flex;gap:6px;padding:8px 0 4px}
+  .pfoot div{flex:1;height:40px;border-radius:8px;background:#2A363D;color:#C8D3D8;display:grid;place-items:center;font-size:13px}
+  .pfoot .back{background:#2DB39E;color:#fff}
+
+  /* symbols */
+  .symtabs{display:flex;flex-direction:column;width:52px;gap:6px}
+  .symtabs div{height:40px;border-radius:7px;background:#D5DDE1;display:grid;place-items:center;font-size:12px;color:var(--ink2)}
+  .symtabs div.on{background:var(--mint-soft);color:var(--mint-d);font-weight:700}
+  .symgrid{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .symgrid div{height:40px;background:#fff;border-radius:7px;box-shadow:0 1px 0 #C3CDD2;display:grid;place-items:center;font-size:18px}
+  .modepop{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;background:#fff;border-radius:14px;box-shadow:0 10px 26px rgba(34,49,63,.22);padding:6px;width:220px;z-index:4}
+  .modepop div{padding:9px 12px;border-radius:9px;font-size:14px;display:flex;justify-content:space-between}
+  .modepop div.on{background:var(--mint-soft);color:var(--mint-d);font-weight:600}
+  .modepop small{color:var(--muted);font-size:11.5px}
+</style>
+</head>
+<body>
+<h1>五笔拼音混输 <span>安卓端</span> · 键盘 UI 稿 v1</h1>
+<div class="sub">延续 Windows 版“清新薄荷”：白键浅灰底、薄荷绿高亮，候选灰字是五笔编码或逐码提示。候选数据来自真实引擎。</div>
+
+<div class="phones">
+
+<!-- 1. 五笔输入中 -->
+<div class="col">
+  <div class="cap">① 五笔输入中（浅色）</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>16:42</span><span>5G ▮▮▮ 86%</span></div>
+    <div class="app">
+      <div class="appbar"><div class="avatar"></div>小林</div>
+      <div class="bub l">周末一起去爬山？</div>
+      <div class="bub r">好啊，几点出发</div>
+      <div class="field"><span>周六见，</span><span class="comp">wq</span><span class="cur"></span><span class="send">发送</span></div>
+    </div>
+    <div class="kb">
+      <div class="cbar">
+        <span class="code">wq</span>
+        <div class="cands">
+          <div class="cand on"><span class="t">你</span></div>
+          <div class="cand"><span class="t">低</span><span class="k h">a</span></div>
+          <div class="cand"><span class="t">爷</span><span class="k h">b</span></div>
+          <div class="cand"><span class="t">爸</span><span class="k h">c</span></div>
+          <div class="cand"><span class="t">儋</span><span class="k h">d</span></div>
+          <div class="cand"><span class="t">釜</span><span class="k h">f</span></div>
+        </div>
+        <div class="more">⌄</div>
+      </div>
+      <div class="rows">
+        <div class="r">
+          <div class="key"><span class="sup">1</span>q</div><div class="key"><span class="sup">2</span>w</div><div class="key"><span class="sup">3</span>e</div><div class="key"><span class="sup">4</span>r</div><div class="key"><span class="sup">5</span>t</div><div class="key"><span class="sup">6</span>y</div><div class="key"><span class="sup">7</span>u</div><div class="key"><span class="sup">8</span>i</div><div class="key"><span class="sup">9</span>o</div><div class="key"><span class="sup">0</span>p</div>
+        </div>
+        <div class="r">
+          <div class="key"><span class="sup">~</span>a</div><div class="key"><span class="sup">!</span>s</div><div class="key"><span class="sup">@</span>d</div><div class="key"><span class="sup">#</span>f</div><div class="key"><span class="sup">%</span>g</div><div class="key"><span class="sup">"</span>h</div><div class="key"><span class="sup">*</span>j</div><div class="key"><span class="sup">?</span>k</div><div class="key"><span class="sup">…</span>l</div>
+        </div>
+        <div class="r">
+          <div class="key fn w2">⇧</div><div class="key"><span class="sup">(</span>z</div><div class="key"><span class="sup">)</span>x</div><div class="key"><span class="sup">-</span>c</div><div class="key"><span class="sup">_</span>v</div><div class="key"><span class="sup">:</span>b</div><div class="key"><span class="sup">;</span>n</div><div class="key"><span class="sup">/</span>m</div><div class="key fn w2">删除</div>
+        </div>
+        <div class="r">
+          <div class="key fn w3">?123</div><div class="key fn">，</div><div class="key fn w2">中/英</div><div class="key sp">五笔·混输</div><div class="key fn">。</div><div class="key enter w3">发送</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="note"><b>候选栏</b>：左边薄荷色小块是当前编码，正在打的码也以点线下划线显示在输入框里。<b>wq</b> 首选“你”，后面 a/b/c 是逐码提示，提示再打一码会出哪个字。点 ⌄ 展开全部候选。<br><b>键面</b>：右上角小字是上滑或长按输入的数字和符号；回车键文字跟随输入框（这里是“发送”）。</div>
+</div>
+
+<!-- 2. 新手字根 + 工具栏 + 长按 -->
+<div class="col">
+  <div class="cap">② 空闲工具栏 + 字根提示（新手模式）</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>16:42</span><span>5G ▮▮▮ 86%</span></div>
+    <div class="app">
+      <div class="appbar"><div class="avatar"></div>备忘录</div>
+      <div class="field" style="border-radius:12px"><span>五笔字根口诀：王旁青头戋五一</span><span class="cur"></span></div>
+    </div>
+    <div class="kb">
+      <div class="tools">
+        <div class="on"><i>五</i>混输</div>
+        <div><i>繁</i>简入繁出</div>
+        <div class="on"><i>根</i>字根</div>
+        <div><i>词</i>词库</div>
+        <div><i>⇕</i>高度</div>
+        <div><i>⚙</i>设置</div>
+      </div>
+      <div class="rows">
+        <div class="r">
+          <div class="key big"><span class="l">q</span><span class="rad">金勹</span></div><div class="key big"><span class="l">w</span><span class="rad">人八</span></div><div class="key big"><span class="l">e</span><span class="rad">月彡</span></div><div class="key big"><span class="l">r</span><span class="rad">白手</span></div><div class="key big"><span class="l">t</span><span class="rad">禾竹</span></div><div class="key big"><span class="l">y</span><span class="rad">言文</span></div><div class="key big"><span class="l">u</span><span class="rad">立辛</span></div><div class="key big"><span class="l">i</span><span class="rad">水小</span></div><div class="key big"><span class="l">o</span><span class="rad">火米</span></div><div class="key big"><span class="l">p</span><span class="rad">之宀</span></div>
+        </div>
+        <div class="r">
+          <div class="key big"><span class="l">a</span><span class="rad">工艹</span></div><div class="key big"><span class="l">s</span><span class="rad">木丁</span></div><div class="key big"><span class="l">d</span><span class="rad">大石</span></div><div class="key big"><span class="l">f</span><span class="rad">土士</span></div>
+          <div class="key big" style="background:var(--mint-soft)"><span class="l">g</span><span class="rad">王一</span>
+            <div class="pop"><span>王</span><span>五</span><span class="on">一</span><span>戋</span><span>%</span></div>
+          </div>
+          <div class="key big"><span class="l">h</span><span class="rad">目上</span></div><div class="key big"><span class="l">j</span><span class="rad">日早</span></div><div class="key big"><span class="l">k</span><span class="rad">口川</span></div><div class="key big"><span class="l">l</span><span class="rad">田甲</span></div>
+        </div>
+        <div class="r">
+          <div class="key fn w2">⇧</div><div class="key big"><span class="l">z</span><span class="rad">拼音</span></div><div class="key big"><span class="l">x</span><span class="rad">纟弓</span></div><div class="key big"><span class="l">c</span><span class="rad">又马</span></div><div class="key big"><span class="l">v</span><span class="rad">女刀</span></div><div class="key big"><span class="l">b</span><span class="rad">子耳</span></div><div class="key big"><span class="l">n</span><span class="rad">已心</span></div><div class="key big"><span class="l">m</span><span class="rad">山贝</span></div><div class="key fn w2">删除</div>
+        </div>
+        <div class="r">
+          <div class="key fn w3">?123</div><div class="key fn">，</div><div class="key fn w2">中/英</div><div class="key sp">五笔·混输</div><div class="key fn">。</div><div class="key enter w3">↵</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="note"><b>工具栏</b>：没在打字时候选栏位置变成工具栏，一键切模式、简入繁出、字根提示、词库、键盘高度和设置。<br><b>字根提示</b>：键面下方显示该键的键名字根，新手模式默认开，熟练后在工具栏关掉。<b>长按 G</b> 弹出该键全部字根，可以查看，也可以选中直接上屏。</div>
+</div>
+
+<!-- 3. 深色 拼音 展开候选 -->
+<div class="col dark">
+  <div class="cap">③ 拼音混输 · 展开候选（深色）</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>16:42</span><span>5G ▮▮▮ 86%</span></div>
+    <div class="app">
+      <div class="appbar"><div class="avatar"></div>工作群</div>
+      <div class="bub l">安卓版什么时候能用？</div>
+      <div class="field"><span>这周就有，</span><span class="comp">wubi</span><span class="cur"></span><span class="send">发送</span></div>
+    </div>
+    <div class="kb">
+      <div class="cbar">
+        <span class="code">wubi</span>
+        <div class="cands">
+          <div class="cand on"><span class="t">无比</span><span class="k">fqxx</span></div>
+          <div class="cand"><span class="t">务必</span><span class="k">tlnt</span></div>
+          <div class="cand"><span class="t">五笔</span><span class="k">ggtt</span></div>
+        </div>
+        <div class="more" style="color:#7FE3CF">⌃</div>
+      </div>
+      <div class="panel">
+        <div class="ptabs"><span class="on">全部 120</span><span>词组</span><span>单字</span></div>
+        <div class="grid">
+          <div class="g"><span class="t">无边</span><span class="k">fqlp</span></div>
+          <div class="g"><span class="t">舞弊</span><span class="k">rlum</span></div>
+          <div class="g"><span class="t">无</span><span class="k">fqv</span></div>
+          <div class="g"><span class="t">五</span><span class="k">gghg</span></div>
+          <div class="g"><span class="t">唔</span><span class="k">kgkg</span></div>
+          <div class="g"><span class="t">吴</span><span class="k">kgdu</span></div>
+          <div class="g"><span class="t">物</span><span class="k">trqr</span></div>
+          <div class="g"><span class="t">吾</span><span class="k">gkf</span></div>
+          <div class="g"><span class="t">舞</span><span class="k">rlgh</span></div>
+          <div class="g"><span class="t">武</span><span class="k">gahd</span></div>
+          <div class="g"><span class="t">屋</span><span class="k">ngcf</span></div>
+          <div class="g"><span class="t">误</span><span class="k">ykgd</span></div>
+          <div class="g"><span class="t">乌</span><span class="k">qngd</span></div>
+          <div class="g"><span class="t">雾</span><span class="k">ftlb</span></div>
+          <div class="g"><span class="t">勿</span><span class="k">qre</span></div>
+          <div class="g"><span class="t">伍</span><span class="k">wgg</span></div>
+        </div>
+        <div class="pfoot"><div>删除</div><div>重输</div><div class="back">返回</div></div>
+      </div>
+    </div>
+  </div></div>
+  <div class="note"><b>混输</b>：wubi 五笔无对应字时自动走拼音，每个拼音候选后的灰字是这个词的五笔编码，边打边学码。<br><b>展开面板</b>：四列网格可上下滚动，顶部按“全部/词组/单字”筛选；<b>长按候选</b>可删除用户词或调到首位。深色跟随系统自动切换。</div>
+</div>
+
+<!-- 4. 符号层 + 模式菜单 -->
+<div class="col">
+  <div class="cap">④ 符号键盘 · 空格长按切模式</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>16:42</span><span>5G ▮▮▮ 86%</span></div>
+    <div class="app">
+      <div class="appbar"><div class="avatar"></div>浏览器</div>
+      <div class="field" style="border-radius:12px"><span>价格：¥128（含运费）</span><span class="cur"></span></div>
+    </div>
+    <div class="kb" style="position:relative">
+      <div class="modepop">
+        <div><span>纯五笔</span><small>只出五笔</small></div>
+        <div class="on"><span>五笔拼音混输 ✓</span><small>默认</small></div>
+        <div><span>纯拼音</span><small>只出拼音</small></div>
+      </div>
+      <div class="tools">
+        <div class="on"><i>中</i>中文</div>
+        <div><i>英</i>英文</div>
+        <div><i>数</i>数学</div>
+        <div><i>☺</i>颜文字</div>
+        <div><i>全</i>全/半角</div>
+      </div>
+      <div class="rows" style="display:flex;gap:6px;padding:8px 6px 0">
+        <div class="symtabs"><div class="on">常用</div><div>括号</div><div>序号</div><div>单位</div><div>锁</div></div>
+        <div class="symgrid">
+          <div>，</div><div>。</div><div>？</div><div>！</div><div>、</div>
+          <div>：</div><div>；</div><div>“”</div><div>‘’</div><div>…</div>
+          <div>（）</div><div>《》</div><div>【】</div><div>—</div><div>·</div>
+          <div>¥</div><div>%</div><div>@</div><div>#</div><div>～</div>
+        </div>
+      </div>
+      <div class="rows" style="padding-top:2px">
+        <div class="r">
+          <div class="key fn w3">返回</div><div class="key fn w2">123</div><div class="key sp" style="background:var(--mint-soft);color:var(--mint-d)">长按中…</div><div class="key fn w2">删除</div><div class="key enter w3">前往</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="note"><b>符号键盘</b>：左侧竖排分类，“锁”开着时连续输入不自动返回；上方切中文/英文/数学符号和颜文字，全角一键切换。<br><b>空格长按</b>弹出模式菜单，三种模式和 Windows 版一一对应，用户词库也通用；空格左右滑动移动光标。回车在网址栏显示“前往”。</div>
+</div>
+
+</div>
+</body>
+</html>
