@@ -112,4 +112,21 @@ object Icons {
         p.style = Paint.Style.FILL
         c.drawCircle(cx + w * 0.75f, cy, s * 0.07f, p)
     }
+
+    /** 键盘：圆角框 + 两排小点 + 底部空格条 */
+    fun keyboard(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, color: Int) {
+        val w = s * 0.46f
+        val h = s * 0.32f
+        stroke(p, s, color)
+        c.drawRoundRect(cx - w, cy - h, cx + w, cy + h, s * 0.08f, s * 0.08f, p)
+        p.style = Paint.Style.FILL
+        val r = s * 0.045f
+        for (row in 0..1) for (col in 0..4) {
+            val x = cx - w * 0.62f + col * w * 0.31f
+            val y = cy - h * 0.42f + row * h * 0.42f
+            c.drawCircle(x, y, r, p)
+        }
+        stroke(p, s, color)
+        c.drawLine(cx - w * 0.4f, cy + h * 0.5f, cx + w * 0.4f, cy + h * 0.5f, p)
+    }
 }

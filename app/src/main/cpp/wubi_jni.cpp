@@ -172,3 +172,27 @@ JNI_FN(jstring, nativeAddUserWord)(JNIEnv* env, jclass, jlong h, jstring text) {
 }
 
 JNI_FN(void, nativeFlushUserDict)(JNIEnv*, jclass, jlong h) { E(h)->user_dict().Flush(); }
+
+// ---- 9 键拼音 ----
+
+JNI_FN(void, nativeSetT9)(JNIEnv*, jclass, jlong h, jboolean v) { E(h)->set_t9(v == JNI_TRUE); }
+
+JNI_FN(jstring, nativeT9Digit)(JNIEnv* env, jclass, jlong h, jint d) {
+  return Result(env, E(h)->T9Digit(static_cast<char>(d)));
+}
+
+JNI_FN(jboolean, nativeT9Pick)(JNIEnv*, jclass, jlong h, jint i) {
+  return E(h)->T9PickSyllable(i) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNI_FN(jobjectArray, nativeT9Syllables)(JNIEnv* env, jclass, jlong h) {
+  const auto& v = E(h)->context().t9_syllables;
+  jclass sc = env->FindClass("java/lang/String");
+  jobjectArray arr = env->NewObjectArray(static_cast<jsize>(v.size()), sc, nullptr);
+  for (size_t i = 0; i < v.size(); ++i) {
+    jstring s = ToJ(env, v[i]);
+    env->SetObjectArrayElement(arr, static_cast<jsize>(i), s);
+    env->DeleteLocalRef(s);
+  }
+  return arr;
+}

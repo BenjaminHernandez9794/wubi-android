@@ -3,6 +3,7 @@
 #include "special.h"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 
 namespace wubi {
@@ -53,6 +54,7 @@ bool Engine::Load(const std::string& data_dir, std::string* error) {
     return false;
   }
   pinyin_ = std::make_unique<Pinyin>(&pinyin_dict_);
+  t9dec_ = std::make_unique<T9>(&pinyin_dict_);
   encoder_ = std::make_unique<WubiEncoder>(&wubi_);
   s2t_.Load(dir + "s2t.bin", nullptr);  // 可选：没有就不能简入繁出
   Reset();
@@ -60,6 +62,7 @@ bool Engine::Load(const std::string& data_dir, std::string* error) {
 }
 
 void Engine::Reset() {
+  t9_locked_.clear();
   input_.clear();
   pending_.clear();
   history_.clear();
@@ -252,7 +255,12 @@ std::vector<Candidate> Engine::Query(const std::string& in) const {
 }
 
 void Engine::Update() {
-  candidates_ = Query(input_);
+  if (t9_) {
+    // 锁定前缀不能长于输入，且必须仍与数字对应
+    if (t9_locked_.size() > input_.size()) t9_locked_.clear();
+    if (!t9_locked_.empty() && T9::DigitsOf(t9_locked_) != input_.substr(0, t9_locked_.size())) t9_locked_.clear();
+  }
+  candidates_ = t9_ ? T9Query(input_, t9_locked_, &t9_best_) : Query(input_);
   if (config_.traditional && s2t_.loaded()) {
     // 简入繁出：后、後 都会显示成“後”，只留第一个
     std::unordered_set<std::string> seen;
@@ -274,7 +282,8 @@ void Engine::BuildContext() {
   ctx_ = Context();
   ctx_.composing = !input_.empty() || !pending_.empty();
   ctx_.input = input_;
-  ctx_.preedit = Output(pending_) + input_;
+  ctx_.preedit = Output(pending_) + (t9_ ? T9Pretty() : input_);
+  if (t9_ && !input_.empty() && t9dec_) ctx_.t9_syllables = t9dec_->SyllablesAt(input_, t9_locked_.size());
   int ps = std::max(1, std::min(9, config_.page_size));
   int total = static_cast<int>(candidates_.size());
   int pages = (total + ps - 1) / ps;
@@ -303,6 +312,7 @@ void Engine::LearnAndTouch(const Candidate& cand, const std::string& phrase, con
   if (config_.adaptive_pinyin || config_.adaptive_wubi) user_.Touch(cand.text);
   const bool built = cand.source == CandidateSource::Sentence || phrase != cand.text;
   if (!config_.learn_words || !built || SplitUtf8(phrase).size() < 2) return;
+  if (t9_) return;  // 9 键：输入是数字，暂不造词（只调频）
   std::string key;
   for (char c : full_input)
     if (c != '\'') key.push_back(c);
@@ -357,7 +367,11 @@ bool Engine::Select(size_t index, KeyResult* out) {
   history_.push_back({pending_, input_});
   pending_ += cand.text;
   input_ = input_.substr(cand.consumed);
-  while (!input_.empty() && input_[0] == '\'') input_.erase(0, 1);
+  if (t9_) t9_locked_ = t9_locked_.size() > cand.consumed ? t9_locked_.substr(cand.consumed) : std::string();
+  while (!input_.empty() && (input_[0] == '\'' || (t9_ && input_[0] == '1'))) {
+    input_.erase(0, 1);
+    if (t9_ && !t9_locked_.empty()) t9_locked_.erase(0, 1);
+  }
   if (temp && !input_.empty()) input_.insert(0, 1, 'z');  // 剩余部分仍是临时拼音
   if (input_.empty()) {
     LearnAndTouch(cand, pending_, history_.front().second);
@@ -476,7 +490,7 @@ std::string Engine::Output(const std::string& s) const {
 }
 
 std::string Engine::TakeRawInput() {
-  std::string s = Output(pending_) + input_;
+  std::string s = Output(pending_) + (t9_ ? T9Letters() : input_);
   Reset();
   return s;
 }
@@ -542,7 +556,7 @@ KeyResult Engine::ProcessKeyInner(const KeyEvent& key) {
       else Select(page_start + highlighted_, &r);
       break;
     case KeyEvent::Enter:
-      CommitAll(input_, &r);  // 回车上屏原始编码
+      CommitAll(t9_ ? T9Letters() : input_, &r);  // 回车上屏原始编码（9 键上屏拼音字母）
       break;
     case KeyEvent::Escape:
       Reset();
@@ -657,6 +671,144 @@ KeyResult Engine::ProcessKeyInner(const KeyEvent& key) {
     }
   }
   return r;
+}
+
+}  // namespace wubi
+
+// ---------------------------------------------------------------- 9 键
+
+namespace wubi {
+
+KeyResult Engine::T9Digit(char d) {
+  KeyResult r;
+  if (!t9_ || !wubi_.loaded() || d < '1' || d > '9') return r;
+  r.handled = true;
+  if (d == '1' && (input_.empty() || input_.back() == '1')) {
+    if (input_.empty() && pending_.empty()) r.handled = false;  // 不组字时 1 交给前端（输出数字或忽略）
+    return r;
+  }
+  if (input_.size() >= 40) return r;
+  input_.push_back(d);
+  Update();
+  return r;
+}
+
+bool Engine::T9PickSyllable(int i) {
+  if (!t9_ || i < 0 || i >= static_cast<int>(ctx_.t9_syllables.size())) return false;
+  std::string syl = ctx_.t9_syllables[i];
+  size_t pos = t9_locked_.size();
+  while (pos < input_.size() && input_[pos] == '1') { t9_locked_.push_back('\''); ++pos; }
+  t9_locked_ += syl;
+  if (t9_locked_.size() < input_.size() && input_[t9_locked_.size()] == '1') t9_locked_.push_back('\'');
+  Update();
+  return true;
+}
+
+std::string Engine::T9Letters() const {
+  if (input_.empty()) return {};
+  std::string out;
+  for (char c : t9_best_)
+    if (c != '\'') out.push_back(c);
+  return out;
+}
+
+std::string Engine::T9Pretty() const {
+  if (input_.empty() || t9_best_.empty()) return input_;
+  auto segs = pinyin_->Segment(t9_best_, 1);
+  if (segs.empty()) return t9_best_;
+  std::string out;
+  for (const auto& t : segs[0].tokens) {
+    if (!out.empty()) out.push_back('\'');
+    out += t.text;
+  }
+  return out;
+}
+
+std::vector<Candidate> Engine::T9Query(const std::string& digits, const std::string& locked,
+                                       std::string* best_letters) const {
+  std::vector<Candidate> out;
+  if (!t9dec_ || digits.empty()) return out;
+  auto strings = t9dec_->Decode(digits, locked, 8);
+  struct Item { std::string text; size_t consumed; double score; size_t string_index; std::string aux; };
+  std::vector<Item> items;
+  std::string sentence;
+  for (size_t si = 0; si < strings.size(); ++si) {
+    auto res = pinyin_->Lookup(strings[si], config_.charset, 60);
+    if (si == 0) sentence = res.sentence;
+    // 含简拼（不完整音节）的字母串降权，避免“yiti → 一天”压过“zhui → 追”
+    auto segs = pinyin_->Segment(strings[si], 1);
+    const double partial_penalty = segs.empty() ? 0.0 : segs[0].partials * 2.5;
+    for (size_t k = 0; k < res.words.size(); ++k) {
+      const auto& w = res.words[k];
+      double pen = w.consumed >= strings[si].size() ? partial_penalty : 0.0;
+      // 末音节靠前缀补全的词（9484 的 yiti → 一天）比恰好对上的词（追）靠后
+      std::string_view aux = pinyin_dict_.Aux(w.record);
+      size_t letters = 0;
+      for (char ch : aux) letters += ch != ' ';
+      size_t typed = 0;
+      for (size_t q = 0; q < w.consumed && q < strings[si].size(); ++q) typed += strings[si][q] != '\'';
+      if (letters > typed) pen += 2.0;
+      double score = std::log(static_cast<double>(pinyin_dict_.Weight(w.record)) + 1.0) - si * 0.8 - k * 0.01 - pen;
+      items.push_back({std::string(pinyin_dict_.Text(w.record)), w.consumed, score, si, std::string(aux)});
+    }
+    // 单个前缀（如只按了 9）：Lookup 不出单字时，补上以该前缀开头的常用单字
+    if (res.words.empty() && strings[si].size() <= 2 && strings[si].find('\'') == std::string::npos) {
+      auto range = pinyin_dict_.EqualRange(strings[si].substr(0, 1));
+      size_t added = 0;
+      for (uint32_t r = range.first; r < range.second && added < 12; ++r) {
+        std::string_view aux = pinyin_dict_.Aux(r);
+        if (aux.find(' ') != std::string_view::npos || aux.rfind(strings[si], 0) != 0) continue;
+        if (static_cast<int>(pinyin_dict_.CharsetOf(r)) > static_cast<int>(config_.charset)) continue;
+        items.push_back({std::string(pinyin_dict_.Text(r)), digits.size(),
+                         std::log(static_cast<double>(pinyin_dict_.Weight(r)) + 1.0) - si * 0.8 - 2.0, si, std::string(aux)});
+        ++added;
+      }
+    }
+  }
+  // 覆盖整串的排前面，同类按分数
+  std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+    if (a.consumed != b.consumed) return a.consumed > b.consumed;
+    return a.score > b.score;
+  });
+  auto hint = [this](std::string_view text) -> std::string {
+    if (!config_.pinyin_wubi_hint) return {};
+    int64_t r = wubi_.ReverseFind(text);
+    return r >= 0 ? std::string(wubi_.Key(static_cast<uint32_t>(r))) : std::string();
+  };
+  if (best_letters) {
+    *best_letters = strings.empty() ? std::string() : strings[0];
+    if (!items.empty() && items[0].consumed >= digits.size()) {
+      *best_letters = strings[items[0].string_index];
+      // 首选恰好拼对（字母数相同）时，组字区显示它的全拼，如 hhao -> hao'hao
+      std::string full;
+      for (char ch : items[0].aux) full.push_back(ch == ' ' ? '\'' : ch);
+      size_t n = 0;
+      for (char ch : full) n += ch != '\'';
+      size_t typed = 0;
+      for (char ch : *best_letters) typed += ch != '\'';
+      if (n == typed) *best_letters = full;
+    }
+  }
+  std::unordered_set<std::string> seen;
+  bool full = !items.empty() && items[0].consumed >= digits.size();
+  if (!full && !sentence.empty()) {
+    out.push_back({sentence, "", CandidateSource::Sentence, digits.size()});
+    seen.insert(sentence);
+  }
+  for (auto& it : items) {
+    if (!seen.insert(it.text).second) continue;
+    out.push_back({it.text, hint(it.text), CandidateSource::Pinyin, it.consumed});
+    if (out.size() >= 200) break;
+  }
+  // 调频：整串候选按使用次数（稳定排序，不打乱同频的权重顺序）
+  if (config_.adaptive_pinyin) {
+    size_t full_end = 0;
+    while (full_end < out.size() && out[full_end].consumed >= digits.size()) ++full_end;
+    std::stable_sort(out.begin(), out.begin() + full_end, [this](const Candidate& a, const Candidate& b) {
+      return user_.Count(a.text) > user_.Count(b.text);
+    });
+  }
+  return out;
 }
 
 }  // namespace wubi

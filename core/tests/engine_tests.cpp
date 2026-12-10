@@ -346,6 +346,58 @@ int main(int argc, char** argv) {
     CHECK_EQ(Type(f, "zhongguo<sp>"), std::string("中国"));
   }
 
+  // ---- 9 键拼音
+  {
+    Engine t;
+    CHECK(t.Load(dir, nullptr));
+    t.OpenUserDict("");
+    t.set_t9(true);
+    auto first = [&](const std::string& d) {
+      auto q = t.T9Query(d);
+      return q.empty() ? std::string() : q[0].text;
+    };
+    CHECK_EQ(T9::DigitsOf("zhongguo"), std::string("94664486"));
+    CHECK_EQ(first("94664486"), std::string("中国"));
+    CHECK_EQ(first("64426"), std::string("你好"));
+    CHECK_EQ(first("94664"), std::string("中"));
+    CHECK_EQ(first("9484"), std::string("追"));             // 恰好拼对的单字优先于前缀补全的词
+    CHECK_EQ(first("744"), std::string("是"));
+    CHECK(!t.T9Query("9").empty());                          // 只按一个键也有候选
+    // 组字、音节栏、空格上屏
+    for (char c : std::string("94664486")) t.T9Digit(c);
+    CHECK(t.composing());
+    CHECK_EQ(t.context().preedit, std::string("zhong'guo"));
+    CHECK(!t.context().t9_syllables.empty());
+    CHECK_EQ(t.context().t9_syllables[0], std::string("zhong"));
+    CHECK_EQ(Type(t, "<sp>"), std::string("中国"));
+    // 锁定音节：94 选 xi 后首选应以 xi 开头的字
+    t.T9Digit('9'); t.T9Digit('4');
+    int xi = -1;
+    for (size_t i = 0; i < t.context().t9_syllables.size(); ++i)
+      if (t.context().t9_syllables[i] == "xi") xi = static_cast<int>(i);
+    CHECK(xi >= 0);
+    CHECK(t.T9PickSyllable(xi));
+    CHECK_EQ(t.context().preedit, std::string("xi"));
+    CHECK_EQ(Type(t, "<sp>").size(), size_t(3));             // 上屏一个 xi 音的字
+    // 分段选择：选中“中”后剩下 486 继续
+    for (char c : std::string("94664486")) t.T9Digit(c);
+    int zhong = -1;
+    for (size_t i = 0; i < t.context().page.size(); ++i)
+      if (t.context().page[i].text == "中") zhong = static_cast<int>(i);
+    CHECK(zhong >= 0);
+    CHECK_EQ(t.SelectOnPage(zhong).commit, std::string());
+    CHECK_EQ(t.context().input, std::string("486"));
+    CHECK_EQ(Type(t, "<sp>").substr(0, 3), std::string("中"));
+    // 回车上屏字母，退格逐位删
+    for (char c : std::string("64426")) t.T9Digit(c);
+    CHECK_EQ(Type(t, "<bs>"), std::string());
+    CHECK_EQ(t.context().input, std::string("6442"));
+    CHECK_EQ(Type(t, "<cr>").empty(), false);
+    CHECK(!t.composing());
+    t.set_t9(false);
+    CHECK_EQ(Type(t, "zhongguo<sp>"), std::string("中国"));
+  }
+
   std::cout << g_passed << " passed, " << g_failed << " failed\n";
   return g_failed == 0 ? 0 : 1;
 }

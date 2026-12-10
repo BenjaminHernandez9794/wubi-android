@@ -23,6 +23,7 @@ class CandidateBarView(context: Context) : View(context) {
         fun onPage(next: Boolean)
         fun onModeClick()
         fun onSettingsClick()
+        fun onKeyboardClick()
         fun onHideClick()
     }
 
@@ -57,7 +58,7 @@ class CandidateBarView(context: Context) : View(context) {
     private var contentWidth = 0f
     private var scrollX0 = 0f
 
-    private val tools = arrayOf(RectF(), RectF(), RectF())
+    private val tools = arrayOf(RectF(), RectF(), RectF(), RectF())
     private val tmp = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -66,8 +67,11 @@ class CandidateBarView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         layoutCandidates()
-        val tw = w / 3f
-        for (i in 0..2) tools[i].set(i * tw, 0f, (i + 1) * tw, h.toFloat())
+        // 模式按钮文字长，多给一点宽度
+        val weights = floatArrayOf(1.35f, 0.95f, 0.85f, 0.85f)
+        val unit = w / weights.sum()
+        var x = 0f
+        for (i in 0..3) { tools[i].set(x, 0f, x + weights[i] * unit, h.toFloat()); x += weights[i] * unit }
     }
 
     private fun layoutCandidates() {
@@ -145,14 +149,14 @@ class CandidateBarView(context: Context) : View(context) {
         }
     }
 
-    /** 工具栏：图标 + 文字，整组在各自三分之一宽度里居中 */
+    /** 工具栏：图标 + 文字，整组在各自格子里居中 */
     private fun drawTools(canvas: Canvas) {
-        val labels = arrayOf(modeLabel, "设置", "收起")
+        val labels = arrayOf(modeLabel, "键盘", "设置", "收起")
         toolPaint.textSize = 14 * dp
         toolPaint.textAlign = Paint.Align.LEFT
         val icon = 20 * dp
         val space = 6 * dp
-        for (i in 0..2) {
+        for (i in 0..3) {
             val r = tools[i]
             val color = if (i == 0) theme.mintDark else theme.subText
             val tw = toolPaint.measureText(labels[i])
@@ -160,8 +164,9 @@ class CandidateBarView(context: Context) : View(context) {
             val cy = r.centerY()
             when (i) {
                 0 -> Icons.mode(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
-                1 -> Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
-                2 -> Icons.chevronDown(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                1 -> Icons.keyboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                2 -> Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                3 -> Icons.chevronDown(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
             }
             toolPaint.color = color
             canvas.drawText(labels[i], x0 + icon + space, cy - (toolPaint.descent() + toolPaint.ascent()) / 2, toolPaint)
@@ -197,8 +202,9 @@ class CandidateBarView(context: Context) : View(context) {
         if (!ctx.composing) {
             when (tools.indexOfFirst { x >= it.left && x < it.right }) {
                 0 -> l.onModeClick()
-                1 -> l.onSettingsClick()
-                2 -> l.onHideClick()
+                1 -> l.onKeyboardClick()
+                2 -> l.onSettingsClick()
+                3 -> l.onHideClick()
             }
             return
         }

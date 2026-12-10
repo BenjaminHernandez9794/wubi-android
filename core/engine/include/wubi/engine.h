@@ -10,6 +10,7 @@
 #include "wubi/encoder.h"
 #include "wubi/pinyin.h"
 #include "wubi/s2t.h"
+#include "wubi/t9.h"
 #include "wubi/user_dict.h"
 
 namespace wubi {
@@ -73,6 +74,7 @@ struct Context {
   int highlighted = 0;               // 页内高亮序号
   bool has_prev = false;
   bool has_next = false;
+  std::vector<std::string> t9_syllables;  // 9 键：音节栏
 };
 
 class Engine {
@@ -102,6 +104,20 @@ class Engine {
   Config& config() { return config_; }
   void set_ascii_mode(bool v) { ascii_mode_ = v; Reset(); }
   bool ascii_mode() const { return ascii_mode_; }
+
+  // ---- 9 键拼音 ----
+  // 打开后 input_ 存数字串（2-9，1 = 分词），候选按拼音查；关掉时清空组字
+  void set_t9(bool v) { t9_ = v; Reset(); }
+  bool t9() const { return t9_; }
+  // 输入一个数字 '1'..'9'
+  KeyResult T9Digit(char d);
+  // 选音节栏第 i 个音节，锁定为下一段的拼音
+  bool T9PickSyllable(int i);
+  // 当前最优解码的字母串（如 zhongguo），回车上屏用
+  std::string T9Letters() const;
+  // 供测试：不改变状态地查询数字串的候选
+  std::vector<Candidate> T9Query(const std::string& digits, const std::string& locked = "",
+                                 std::string* best_letters = nullptr) const;
 
   // 供测试和命令行工具：不改变状态，直接查询某串输入的全部候选
   std::vector<Candidate> Query(const std::string& input) const;
@@ -160,6 +176,12 @@ class Engine {
   bool single_quote_open_ = false;
   bool double_quote_open_ = false;
   Context ctx_;
+
+  std::unique_ptr<T9> t9dec_;
+  bool t9_ = false;
+  std::string t9_locked_;
+  std::string t9_best_;                        // 当前首选候选所在的字母串                      // 音节栏锁定的字母前缀（与 input_ 前若干位对应）
+  std::string T9Pretty() const;                // 带 ' 的拼音，显示在组字区
 };
 
 }  // namespace wubi

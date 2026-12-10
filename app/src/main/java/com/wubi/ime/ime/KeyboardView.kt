@@ -25,6 +25,13 @@ class KeyboardView(context: Context) : View(context) {
         fun onClearComposing()
         /** 空格左右滑：移动光标，steps 负数向左 */
         fun onMoveCursor(steps: Int)
+        /** 长按中/英：弹出键盘切换 */
+        fun onLangLongPress()
+    }
+
+    companion object {
+        /** 键盘区高度（4 行 26 键的高度）；9 键、手写面板用同一高度，切换时不跳动 */
+        fun boardHeight(dp: Float): Int = (4 * 50 * dp + 3 * 6 * dp * 0.6f + 8 * dp * 2).toInt()
     }
 
     var listener: Listener? = null
@@ -68,6 +75,15 @@ class KeyboardView(context: Context) : View(context) {
         var swiped = false        // 已上滑到上档字符
         var cursorX = x0          // 空格滑动光标的上次结算位置
         var movedCursor = false
+        var longFired = false     // 长按已触发（松手不再当点按）
+    }
+    private var longTouch: Touch? = null
+    private val longPressRunnable = Runnable {
+        val t = longTouch ?: return@Runnable
+        if (t.pk.def.code == KeyCode.LANG && down.containsValue(t)) {
+            t.longFired = true
+            listener?.onLangLongPress()
+        }
     }
     /** pointerId -> 按下的键 */
     private val down = HashMap<Int, Touch>()
@@ -205,11 +221,16 @@ class KeyboardView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 // 多指快打：新手指落下时，先把其他还按着的普通键触发掉（退格、正在滑动的键除外）
                 for ((id, t) in down.entries.toList()) {
-                    if (t.pk.def.code != KeyCode.BACKSPACE && !t.swiped && !t.movedCursor) { fire(t); down.remove(id) }
+                    if (t.pk.def.code != KeyCode.BACKSPACE && !t.swiped && !t.movedCursor && !t.longFired) { fire(t); down.remove(id) }
                 }
                 val i = e.actionIndex
                 val pk = hit(e.getX(i), e.getY(i)) ?: return true
-                down[e.getPointerId(i)] = Touch(pk, e.getX(i), e.getY(i))
+                val touch = Touch(pk, e.getX(i), e.getY(i))
+                down[e.getPointerId(i)] = touch
+                if (pk.def.code == KeyCode.LANG) {
+                    longTouch = touch
+                    repeatHandler.postDelayed(longPressRunnable, 450)
+                }
                 if (vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (pk.def.code == KeyCode.BACKSPACE) {
                     listener?.onKey(pk.def)
@@ -230,14 +251,14 @@ class KeyboardView(context: Context) : View(context) {
                 if (t != null) {
                     when {
                         t.pk.def.code == KeyCode.BACKSPACE -> stopRepeat()
-                        t.movedCursor -> Unit
+                        t.movedCursor || t.longFired -> Unit
                         else -> fire(t)
                     }
                 }
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
-                down.clear(); stopRepeat(); invalidate()
+                down.clear(); stopRepeat(); repeatHandler.removeCallbacks(longPressRunnable); invalidate()
             }
         }
         return true

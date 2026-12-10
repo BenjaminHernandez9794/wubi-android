@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wubi.ime.BuildConfig
 import com.wubi.ime.engine.InputMode
+import com.wubi.ime.engine.KeyboardKind
 import com.wubi.ime.engine.Prefs
 
 /** 设置 App（v0.1）：启用引导、输入模式、振动、试打框。完整设置页在 v0.2。 */
@@ -111,6 +112,7 @@ fun MintTheme(content: @Composable () -> Unit) {
 private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit, onPick: () -> Unit) {
     var mode by remember { mutableStateOf(prefs.mode) }
     var vibrate by remember { mutableStateOf(prefs.vibrate) }
+    var layout by remember { mutableStateOf(prefs.layout) }
     var test by remember { mutableStateOf("") }
 
     Column(
@@ -140,6 +142,23 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
                 }
             }
             Text("也可以点键盘候选栏左侧的模式按钮切换。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Section("键盘布局") {
+            for (k in KeyboardKind.entries) {
+                val enabled = k != KeyboardKind.HANDWRITING  // 手写在 v0.2.1
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = layout == k, enabled = enabled,
+                        onClick = { layout = k; prefs.layout = k }).padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = layout == k, enabled = enabled, onClick = { layout = k; prefs.layout = k })
+                    Text(if (enabled) k.label else k.label + "（下一版）",
+                        color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text("也可以长按键盘上的“中/英”键，或点工具栏的“键盘”切换。9 键只用于拼音，五笔请用 26 键。",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Section("按键") {

@@ -83,6 +83,14 @@ class WubiEngine : AutoCloseable {
 
     fun addUserWord(text: String): String = nativeAddUserWord(handle, text)
 
+    // ---- 9 键拼音：打开后用 t9Digit 输入数字，候选、空格、退格、回车照常走 processKey/selectOnPage ----
+    fun setT9(on: Boolean) = nativeSetT9(handle, on)
+    /** d 为 '1'..'9'（1 = 分词）；返回值约定同 processKey */
+    fun t9Digit(d: Char): String? = nativeT9Digit(handle, d.code)
+    fun t9Pick(index: Int): Boolean = nativeT9Pick(handle, index)
+    /** 音节栏：组字时可选的首段音节 */
+    fun t9Syllables(): List<String> = nativeT9Syllables(handle).toList()
+
     fun context(): ComposeContext {
         val a = nativeContext(handle)
         val n = (a.size - 6) / 3
@@ -123,5 +131,9 @@ class WubiEngine : AutoCloseable {
         @JvmStatic external fun nativeSetConfig(h: Long, mode: Int, pageSize: Int, flags: Int)
         @JvmStatic external fun nativeContext(h: Long): Array<String>
         @JvmStatic external fun nativeAddUserWord(h: Long, text: String): String
+        @JvmStatic external fun nativeSetT9(h: Long, v: Boolean)
+        @JvmStatic external fun nativeT9Digit(h: Long, d: Int): String?
+        @JvmStatic external fun nativeT9Pick(h: Long, i: Int): Boolean
+        @JvmStatic external fun nativeT9Syllables(h: Long): Array<String>
     }
 }
