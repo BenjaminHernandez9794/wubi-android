@@ -11,6 +11,8 @@ file(GLOB ZINNIA_SRC ${CORE_DIR}/third_party/zinnia/*.cpp)
 add_library(zinnia STATIC ${ZINNIA_SRC})
 target_include_directories(zinnia PUBLIC ${CORE_DIR}/third_party/zinnia)
 target_compile_definitions(zinnia PRIVATE HAVE_CONFIG_H)
+# Zinnia 用了 std::random_shuffle（C++17 起 libc++ 已移除），按 C++14 编译
+set_target_properties(zinnia PROPERTIES CXX_STANDARD 14)
 target_compile_options(zinnia PRIVATE -w -O2 -fvisibility=hidden -ffunction-sections -fdata-sections)
 
 add_library(wubi_jni SHARED wubi_jni.cpp hw_jni.cpp ${WUBI_ENGINE_SRC})
