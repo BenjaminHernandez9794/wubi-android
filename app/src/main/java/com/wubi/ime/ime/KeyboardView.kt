@@ -21,6 +21,10 @@ class KeyboardView(context: Context) : View(context) {
     interface Listener {
         fun onKey(key: KeyDef)
         fun onBackspaceRepeat()
+        /** 退格上滑：清空组字 */
+        fun onClearComposing()
+        /** 空格左右滑：移动光标，steps 负数向左 */
+        fun onMoveCursor(steps: Int)
     }
 
     var listener: Listener? = null
@@ -38,7 +42,8 @@ class KeyboardView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     var spaceLabel = "五笔"
         set(v) { field = v; invalidate() }
-    var enterLabel = "⏎"
+    /** 回车键文字（搜索/发送…），空串画回车图标 */
+    var enterLabel = ""
         set(v) { field = v; invalidate() }
 
     private val dp = resources.displayMetrics.density
@@ -52,10 +57,20 @@ class KeyboardView(context: Context) : View(context) {
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT; textSize = 10 * dp }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val swipeUp = 22 * dp          // 上滑多少触发上档字符
+    private val cursorStep = 14 * dp       // 空格每滑多少移动一格光标
     private val tmp = RectF()
 
+    /** 一根手指的按键状态 */
+    private class Touch(val pk: PlacedKey, val x0: Float, val y0: Float) {
+        var swiped = false        // 已上滑到上档字符
+        var cursorX = x0          // 空格滑动光标的上次结算位置
+        var movedCursor = false
+    }
     /** pointerId -> 按下的键 */
-    private val down = HashMap<Int, PlacedKey>()
+    private val down = HashMap<Int, Touch>()
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var repeating: PlacedKey? = null
     private val repeatRunnable = object : Runnable {
@@ -101,7 +116,7 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(theme.board)
-        val pressed = down.values.toSet()
+        val pressed = down.values.map { it.pk }.toSet()
         for (pk in placed) {
             val k = pk.def
             val r = pk.rect
@@ -121,27 +136,56 @@ class KeyboardView(context: Context) : View(context) {
             keyPaint.color = bg
             canvas.drawRoundRect(r, radius, radius, keyPaint)
 
-            val label = labelFor(k)
-            val big = k.code == KeyCode.CHAR && label.length == 1 && !k.fn
-            textPaint.textSize = (if (big) 21 else 15) * dp
-            textPaint.typeface = if (k.code == KeyCode.LANG) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            textPaint.color = when {
-                isEnter -> theme.enterText
-                active || (k.code == KeyCode.LANG && chinese) -> theme.mintDark
-                k.fn || k.code == KeyCode.SPACE -> theme.subText
-                else -> theme.text
+            val iconSize = 24 * dp
+            when (k.code) {
+                KeyCode.SHIFT -> Icons.shift(canvas, iconPaint, r.centerX(), r.centerY(), iconSize,
+                    if (active) theme.mintDark else theme.subText, shift == ShiftState.ONCE, shift == ShiftState.LOCKED)
+                KeyCode.BACKSPACE -> Icons.backspace(canvas, iconPaint, r.centerX(), r.centerY(), iconSize, theme.subText)
+                KeyCode.ENTER -> if (enterLabel.isEmpty()) {
+                    Icons.enter(canvas, iconPaint, r.centerX(), r.centerY(), iconSize, theme.enterText)
+                } else drawLabel(canvas, k, r, enterLabel, theme.enterText)
+                else -> {
+                    val swiped = down.values.any { it.pk === pk && it.swiped }
+                    val label = if (swiped) displayUp(k.up) else labelFor(k)
+                    val color = when {
+                        swiped -> theme.mintDark
+                        active || (k.code == KeyCode.LANG && chinese) -> theme.mintDark
+                        k.fn || k.code == KeyCode.SPACE -> theme.subText
+                        else -> theme.text
+                    }
+                    drawLabel(canvas, k, r, label, color)
+                    if (k.up != '\u0000' && !swiped) {
+                        hintPaint.color = theme.muted
+                        canvas.drawText(displayUp(k.up), r.right - 4 * dp, r.top + 12 * dp, hintPaint)
+                    }
+                }
             }
-            val y = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2
-            canvas.drawText(label, r.centerX(), y, textPaint)
+        }
+    }
+
+    private fun drawLabel(canvas: Canvas, k: KeyDef, r: RectF, label: String, color: Int) {
+        val big = k.code == KeyCode.CHAR && label.length == 1 && !k.fn
+        textPaint.textSize = (if (big) 21 else 15) * dp
+        textPaint.typeface = if (k.code == KeyCode.LANG) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        textPaint.color = color
+        val y = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2
+        canvas.drawText(label, r.centerX(), y, textPaint)
+    }
+
+    /** 上档字符在键面上的显示：中文状态显示转换后的中文标点 */
+    private fun displayUp(c: Char): String {
+        if (!chinese) return c.toString()
+        return when (c) {
+            '\\' -> "、"; '^' -> "…"; '(' -> "（"; ')' -> "）"; '!' -> "！"; '?' -> "？"
+            ':' -> "："; ';' -> "；"; '"' -> "“"; '\'' -> "‘"; '$' -> "￥"; '_' -> "—"
+            else -> c.toString()
         }
     }
 
     private fun labelFor(k: KeyDef): String = when (k.code) {
         KeyCode.CHAR -> if (k.ch in 'a'..'z' && shift != ShiftState.OFF) k.label.uppercase() else k.label
-        KeyCode.SHIFT -> if (shift == ShiftState.LOCKED) "⇪" else "⇧"
         KeyCode.LANG -> if (chinese) "中" else "英"
         KeyCode.SPACE -> spaceLabel
-        KeyCode.ENTER -> enterLabel
         else -> k.label
     }
 
@@ -159,26 +203,36 @@ class KeyboardView(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                // 多指快打：新手指落下时，先把其他还按着的键（退格除外）触发掉
-                for ((id, pk) in down.entries.toList()) {
-                    if (pk.def.code != KeyCode.BACKSPACE) { fire(pk); down.remove(id) }
+                // 多指快打：新手指落下时，先把其他还按着的普通键触发掉（退格、正在滑动的键除外）
+                for ((id, t) in down.entries.toList()) {
+                    if (t.pk.def.code != KeyCode.BACKSPACE && !t.swiped && !t.movedCursor) { fire(t); down.remove(id) }
                 }
                 val i = e.actionIndex
                 val pk = hit(e.getX(i), e.getY(i)) ?: return true
-                down[e.getPointerId(i)] = pk
+                down[e.getPointerId(i)] = Touch(pk, e.getX(i), e.getY(i))
                 if (vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (pk.def.code == KeyCode.BACKSPACE) {
-                    fire(pk)
+                    listener?.onKey(pk.def)
                     repeating = pk
                     repeatHandler.postDelayed(repeatRunnable, 400)
                 }
                 invalidate()
             }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until e.pointerCount) {
+                    val t = down[e.getPointerId(i)] ?: continue
+                    onMove(t, e.getX(i), e.getY(i))
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val id = e.getPointerId(e.actionIndex)
-                val pk = down.remove(id)
-                if (pk != null) {
-                    if (pk.def.code == KeyCode.BACKSPACE) stopRepeat() else fire(pk)
+                val t = down.remove(id)
+                if (t != null) {
+                    when {
+                        t.pk.def.code == KeyCode.BACKSPACE -> stopRepeat()
+                        t.movedCursor -> Unit
+                        else -> fire(t)
+                    }
                 }
                 invalidate()
             }
@@ -189,12 +243,43 @@ class KeyboardView(context: Context) : View(context) {
         return true
     }
 
+    private fun onMove(t: Touch, x: Float, y: Float) {
+        val k = t.pk.def
+        val dy = t.y0 - y
+        when {
+            k.code == KeyCode.BACKSPACE -> if (dy > swipeUp && repeating != null) {
+                // 退格上滑：停止连删并清空组字
+                stopRepeat()
+                listener?.onClearComposing()
+            }
+            k.code == KeyCode.SPACE -> {
+                val steps = ((x - t.cursorX) / cursorStep).toInt()
+                if (steps != 0) {
+                    t.movedCursor = true
+                    t.cursorX += steps * cursorStep
+                    listener?.onMoveCursor(steps)
+                }
+            }
+            k.up != '\u0000' -> {
+                val sw = dy > swipeUp
+                if (sw != t.swiped) {
+                    t.swiped = sw
+                    if (sw && vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    invalidate()
+                }
+            }
+        }
+    }
+
     private fun stopRepeat() {
         repeating = null
         repeatHandler.removeCallbacks(repeatRunnable)
     }
 
-    private fun fire(pk: PlacedKey) = listener?.onKey(pk.def)
+    private fun fire(t: Touch) {
+        val k = t.pk.def
+        listener?.onKey(if (t.swiped) KeyDef(KeyCode.CHAR, k.up.toString(), k.up) else k)
+    }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()

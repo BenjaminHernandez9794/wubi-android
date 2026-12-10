@@ -48,6 +48,7 @@ class CandidateBarView(context: Context) : View(context) {
     private val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 13 * dp; typeface = Typeface.MONOSPACE
     }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val toolPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15 * dp; textAlign = Paint.Align.CENTER }
 
     private class Slot(val index: Int, var left: Float, var right: Float)
@@ -131,23 +132,41 @@ class CandidateBarView(context: Context) : View(context) {
         if (ctx.hasPrev || ctx.hasNext) {
             bgPaint.color = theme.barLine
             canvas.drawRect(right, 10 * dp, right + 1 * dp, height - 10 * dp, bgPaint)
-            toolPaint.textSize = 20 * dp
-            val y = cy - (toolPaint.descent() + toolPaint.ascent()) / 2
-            toolPaint.color = if (ctx.hasPrev) theme.subText else theme.barLine
-            canvas.drawText("‹", right + arrowW / 2, y, toolPaint)
-            toolPaint.color = if (ctx.hasNext) theme.subText else theme.barLine
-            canvas.drawText("›", right + arrowW * 1.5f, y, toolPaint)
+            val s = 20 * dp
+            // 左右翻页：把向下的 chevron 旋转 ±90°
+            canvas.save()
+            canvas.rotate(90f, right + arrowW / 2, cy)
+            Icons.chevronDown(canvas, iconPaint, right + arrowW / 2, cy, s, if (ctx.hasPrev) theme.subText else theme.barLine)
+            canvas.restore()
+            canvas.save()
+            canvas.rotate(-90f, right + arrowW * 1.5f, cy)
+            Icons.chevronDown(canvas, iconPaint, right + arrowW * 1.5f, cy, s, if (ctx.hasNext) theme.subText else theme.barLine)
+            canvas.restore()
         }
     }
 
+    /** 工具栏：图标 + 文字，整组在各自三分之一宽度里居中 */
     private fun drawTools(canvas: Canvas) {
-        val labels = arrayOf("✎ $modeLabel", "⚙ 设置", "⌄ 收起")
+        val labels = arrayOf(modeLabel, "设置", "收起")
         toolPaint.textSize = 14 * dp
+        toolPaint.textAlign = Paint.Align.LEFT
+        val icon = 20 * dp
+        val space = 6 * dp
         for (i in 0..2) {
             val r = tools[i]
-            toolPaint.color = if (i == 0) theme.mintDark else theme.subText
-            canvas.drawText(labels[i], r.centerX(), r.centerY() - (toolPaint.descent() + toolPaint.ascent()) / 2, toolPaint)
+            val color = if (i == 0) theme.mintDark else theme.subText
+            val tw = toolPaint.measureText(labels[i])
+            val x0 = r.centerX() - (icon + space + tw) / 2
+            val cy = r.centerY()
+            when (i) {
+                0 -> Icons.mode(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                1 -> Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                2 -> Icons.chevronDown(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+            }
+            toolPaint.color = color
+            canvas.drawText(labels[i], x0 + icon + space, cy - (toolPaint.descent() + toolPaint.ascent()) / 2, toolPaint)
         }
+        toolPaint.textAlign = Paint.Align.CENTER
     }
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop

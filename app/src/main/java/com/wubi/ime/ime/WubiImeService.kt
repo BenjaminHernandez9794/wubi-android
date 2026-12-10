@@ -2,6 +2,8 @@ package com.wubi.ime.ime
 
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.view.WindowInsets
 import android.text.InputType
 import android.util.Log
 import android.view.KeyEvent
@@ -62,6 +64,17 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(theme.board)
+            // Android 15 起输入法窗口也是全面屏：给底部导航栏/手势条让出位置，
+            // 否则系统的“收起键盘”按钮和手势条会压在最后一行按键上
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+                }
+                v.setPadding(0, 0, 0, bottom)
+                insets
+            }
             addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(k, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
@@ -134,6 +147,18 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             }
         }
         refresh()
+    }
+
+    override fun onClearComposing() {
+        engine?.let { if (it.composing) it.processKey(WubiEngine.Key.ESCAPE) }
+        refresh()
+    }
+
+    override fun onMoveCursor(steps: Int) {
+        val e = engine
+        if (e != null && e.composing) return  // 组字时不移动光标
+        val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(code) }
     }
 
     override fun onBackspaceRepeat() {
@@ -272,14 +297,14 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     private fun enterLabel(info: EditorInfo): String {
-        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "⏎"
+        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return ""
         return when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
             EditorInfo.IME_ACTION_SEARCH -> "搜索"
             EditorInfo.IME_ACTION_SEND -> "发送"
             EditorInfo.IME_ACTION_GO -> "前往"
             EditorInfo.IME_ACTION_NEXT -> "下一项"
             EditorInfo.IME_ACTION_DONE -> "完成"
-            else -> "⏎"
+            else -> ""
         }
     }
 
