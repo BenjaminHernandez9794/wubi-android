@@ -30,7 +30,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     companion object {
-        /** 键盘区高度（4 行 26 键的高度）；9 键、手写面板用同一高度，切换时不跳动 */
+        /** 键盘区高度（4 行 26 键的高度）；9 键面板用同一高度，切换时不跳动 */
         fun boardHeight(dp: Float): Int = (4 * 50 * dp + 3 * 6 * dp * 0.6f + 8 * dp * 2).toInt()
     }
 

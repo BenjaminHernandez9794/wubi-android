@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val versionNameStr = "0.2.2"
-val versionCodeInt = 6
+val versionNameStr = "0.2.3"
+val versionCodeInt = 7
 
 // 码表在构建时由 core/data 下的 Python 脚本编译，不进仓库
 val dictOut = layout.buildDirectory.dir("generated/dictAssets")
@@ -15,15 +15,6 @@ val generateDicts by tasks.registering(Exec::class) {
     outputs.dir(dictOut)
     commandLine("bash", rootProject.file("scripts/build-dicts.sh").absolutePath,
         dictOut.get().dir("dicts").asFile.absolutePath)
-}
-
-// 手写模型（Tegaki/Zinnia，LGPL-2.1）构建时下载并校验，不进仓库；HW_MODEL=light|full
-val hwModel = providers.environmentVariable("HW_MODEL").orElse("light")
-val fetchHwModel by tasks.registering(Exec::class) {
-    inputs.property("kind", hwModel)
-    outputs.dir(dictOut.map { it.dir("hw") })
-    commandLine("bash", rootProject.file("scripts/fetch-hw-model.sh").absolutePath,
-        dictOut.get().dir("hw").asFile.absolutePath, hwModel.get())
 }
 
 android {
@@ -87,8 +78,8 @@ android {
     }
 
     sourceSets["main"].assets.srcDir(dictOut)
-    // 码表和手写模型不压缩：运行时直接从 APK 映射（手写模型用 AAsset 缓冲，不再拷一份到磁盘）
-    androidResources { noCompress += listOf("bin", "model") }
+    // 码表不压缩：运行时直接从 APK 映射
+    androidResources { noCompress += listOf("bin") }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -102,7 +93,7 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
-tasks.named("preBuild") { dependsOn(generateDicts, fetchHwModel) }
+tasks.named("preBuild") { dependsOn(generateDicts) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

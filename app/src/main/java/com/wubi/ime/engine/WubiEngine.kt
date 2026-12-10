@@ -17,7 +17,6 @@ data class ComposeContext(
     val hasNext: Boolean,
     val candidates: List<Candidate>,
 ) {
-    /** 手写时没有编码，只有候选，也算组字中（候选栏显示候选而不是工具栏） */
     val composing: Boolean get() = input.isNotEmpty() || preedit.isNotEmpty() || candidates.isNotEmpty()
 
     companion object {
@@ -87,7 +86,7 @@ class WubiEngine : AutoCloseable {
     fun codeFor(text: String): String = nativeCodeFor(handle, text)
     /** 繁体词典（s2t.bin）是否已加载 */
     val traditionalAvailable: Boolean get() = nativeTraditionalAvailable(handle)
-    /** 按当前设置输出：开了简入繁出就转繁体（手写候选用） */
+    /** 按当前设置输出：开了简入繁出就转繁体 */
     fun output(text: String): String = nativeOutput(handle, text)
 
     // ---- 9 键拼音：打开后用 t9Digit 输入数字，候选、空格、退格、回车照常走 processKey/selectOnPage ----

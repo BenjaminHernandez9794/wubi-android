@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /** 键盘种类，序号存进设置，不要改顺序 */
-enum class KeyboardKind(val label: String) { QWERTY("26键"), T9("9键拼音"), HANDWRITING("手写") }
+enum class KeyboardKind(val label: String) { QWERTY("26键"), T9("9键拼音") }
 
 /** 设置存储（v0.1 用 SharedPreferences；IME 服务在每次弹出键盘时读取）。 */
 class Prefs(context: Context) {
@@ -18,7 +18,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_VIBRATE, true)
         set(v) = sp.edit().putBoolean(KEY_VIBRATE, v).apply()
 
-    /** 键盘布局：26 键 / 9 键拼音 / 手写 */
+    /** 键盘布局：26 键 / 9 键拼音（旧版存的“手写”读出来回落到 26 键） */
     var layout: KeyboardKind
         get() = KeyboardKind.entries.getOrElse(sp.getInt(KEY_LAYOUT, 0)) { KeyboardKind.QWERTY }
         set(v) = sp.edit().putInt(KEY_LAYOUT, v.ordinal).apply()

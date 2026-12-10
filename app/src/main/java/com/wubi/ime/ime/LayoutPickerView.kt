@@ -31,7 +31,7 @@ class LayoutPickerView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 13 * dp }
     private val card = RectF()
-    private val cells = Array(3) { RectF() }
+    private val cells = Array(KeyboardKind.entries.size) { RectF() }
     private val tmp = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -43,11 +43,12 @@ class LayoutPickerView(context: Context) : View(context) {
         val ch = 100 * dp
         val g = 8 * dp
         val pad = 10 * dp
-        val total = cw * 3 + g * 2 + pad * 2
+        val n = cells.size
+        val total = cw * n + g * (n - 1) + pad * 2
         val left = (w - total) / 2
         val top = (h - ch - pad * 2) / 2
         card.set(left, top, left + total, top + ch + pad * 2)
-        for (i in 0..2) {
+        for (i in 0 until n) {
             val x = left + pad + i * (cw + g)
             cells[i].set(x, top + pad, x + cw, top + pad + ch)
         }
@@ -90,16 +91,12 @@ class LayoutPickerView(context: Context) : View(context) {
         }
     }
 
-    /** 每种键盘的小示意：26 键是 10×3 小格，9 键是 3×3，手写是一个圆角块 */
+    /** 每种键盘的小示意：26 键是 10×3 小格，9 键是 3×3 */
     private fun drawGlyph(canvas: Canvas, kind: KeyboardKind, cx: Float, cy: Float, color: Int) {
         paint.color = color
         when (kind) {
             KeyboardKind.QWERTY -> grid(canvas, cx, cy, 10, 3, 4.5f * dp, 7 * dp, 1.5f * dp)
             KeyboardKind.T9 -> grid(canvas, cx, cy, 3, 3, 12 * dp, 9 * dp, 3 * dp)
-            KeyboardKind.HANDWRITING -> {
-                tmp.set(cx - 23 * dp, cy - 16 * dp, cx + 23 * dp, cy + 16 * dp)
-                canvas.drawRoundRect(tmp, 6 * dp, 6 * dp, paint)
-            }
         }
     }
 
