@@ -17,6 +17,15 @@ val generateDicts by tasks.registering(Exec::class) {
         dictOut.get().dir("dicts").asFile.absolutePath)
 }
 
+// 手写模型（Tegaki/Zinnia，LGPL-2.1）构建时下载并校验，不进仓库；HW_MODEL=light|full
+val hwModel = providers.environmentVariable("HW_MODEL").orElse("light")
+val fetchHwModel by tasks.registering(Exec::class) {
+    inputs.property("kind", hwModel)
+    outputs.dir(dictOut.map { it.dir("hw") })
+    commandLine("bash", rootProject.file("scripts/fetch-hw-model.sh").absolutePath,
+        dictOut.get().dir("hw").asFile.absolutePath, hwModel.get())
+}
+
 android {
     namespace = "com.wubi.ime"
     compileSdk = 35
@@ -78,7 +87,8 @@ android {
     }
 
     sourceSets["main"].assets.srcDir(dictOut)
-    androidResources { noCompress += "bin" }
+    // 码表和手写模型不压缩：运行时直接从 APK 映射（手写模型用 AAsset 缓冲，不再拷一份到磁盘）
+    androidResources { noCompress += listOf("bin", "model") }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -92,7 +102,7 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
-tasks.named("preBuild") { dependsOn(generateDicts) }
+tasks.named("preBuild") { dependsOn(generateDicts, fetchHwModel) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

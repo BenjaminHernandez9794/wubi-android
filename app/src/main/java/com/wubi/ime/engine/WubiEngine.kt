@@ -17,7 +17,8 @@ data class ComposeContext(
     val hasNext: Boolean,
     val candidates: List<Candidate>,
 ) {
-    val composing: Boolean get() = input.isNotEmpty() || preedit.isNotEmpty()
+    /** 手写时没有编码，只有候选，也算组字中（候选栏显示候选而不是工具栏） */
+    val composing: Boolean get() = input.isNotEmpty() || preedit.isNotEmpty() || candidates.isNotEmpty()
 
     companion object {
         val EMPTY = ComposeContext("", "", 0, 0, false, false, emptyList())
@@ -82,6 +83,8 @@ class WubiEngine : AutoCloseable {
     fun setConfig(c: EngineConfig) = nativeSetConfig(handle, c.mode.ordinal, c.pageSize.coerceIn(1, 9), c.flags())
 
     fun addUserWord(text: String): String = nativeAddUserWord(handle, text)
+    /** 五笔编码（单字给全码），没有返回空串 */
+    fun codeFor(text: String): String = nativeCodeFor(handle, text)
 
     // ---- 9 键拼音：打开后用 t9Digit 输入数字，候选、空格、退格、回车照常走 processKey/selectOnPage ----
     fun setT9(on: Boolean) = nativeSetT9(handle, on)
@@ -131,6 +134,7 @@ class WubiEngine : AutoCloseable {
         @JvmStatic external fun nativeSetConfig(h: Long, mode: Int, pageSize: Int, flags: Int)
         @JvmStatic external fun nativeContext(h: Long): Array<String>
         @JvmStatic external fun nativeAddUserWord(h: Long, text: String): String
+        @JvmStatic external fun nativeCodeFor(h: Long, text: String): String
         @JvmStatic external fun nativeSetT9(h: Long, v: Boolean)
         @JvmStatic external fun nativeT9Digit(h: Long, d: Int): String?
         @JvmStatic external fun nativeT9Pick(h: Long, i: Int): Boolean

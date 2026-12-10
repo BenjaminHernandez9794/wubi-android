@@ -146,18 +146,18 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
 
         Section("键盘布局") {
             for (k in KeyboardKind.entries) {
-                val enabled = k != KeyboardKind.HANDWRITING  // 手写在 v0.2.1
+                val enabled = true
                 Row(
                     Modifier.fillMaxWidth().selectable(selected = layout == k, enabled = enabled,
                         onClick = { layout = k; prefs.layout = k }).padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(selected = layout == k, enabled = enabled, onClick = { layout = k; prefs.layout = k })
-                    Text(if (enabled) k.label else k.label + "（下一版）",
+                    Text(if (enabled) k.label else k.label + "（不可用）",
                         color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text("也可以长按键盘上的“中/英”键，或点工具栏的“键盘”切换。9 键只用于拼音，五笔请用 26 键。",
+            Text("也可以长按键盘上的“中/英”键，或点工具栏的“键盘”切换。9 键只用于拼音，五笔请用 26 键。手写离线识别，不联网。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 

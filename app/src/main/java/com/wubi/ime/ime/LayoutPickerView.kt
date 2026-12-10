@@ -84,7 +84,7 @@ class LayoutPickerView(context: Context) : View(context) {
                 else -> theme.subText
             }
             text.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            val label = if (off) kind.label + "（下一版）" else kind.label
+            val label = if (off) kind.label + "（不可用）" else kind.label
             text.textSize = (if (off) 11 else 13) * dp
             canvas.drawText(label, r.centerX(), r.bottom - 16 * dp, text)
         }

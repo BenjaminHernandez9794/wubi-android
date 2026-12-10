@@ -196,3 +196,8 @@ JNI_FN(jobjectArray, nativeT9Syllables)(JNIEnv* env, jclass, jlong h) {
   }
   return arr;
 }
+
+// 单字/词的五笔编码（手写候选旁边显示用），无法编码返回空串
+JNI_FN(jstring, nativeCodeFor)(JNIEnv* env, jclass, jlong h, jstring text) {
+  return ToJ(env, E(h)->CodeFor(ToStdUtf16(env, text)));
+}

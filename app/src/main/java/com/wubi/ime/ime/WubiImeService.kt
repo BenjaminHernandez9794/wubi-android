@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.wubi.ime.engine.DictInstaller
+import com.wubi.ime.engine.Handwriting
 import com.wubi.ime.engine.InputMode
 import com.wubi.ime.engine.Prefs
 import com.wubi.ime.engine.WubiEngine
@@ -19,7 +20,7 @@ import com.wubi.ime.settings.SettingsActivity
 import java.io.File
 
 class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBarView.Listener,
-    T9KeyboardView.Listener, LayoutPickerView.Listener {
+    T9KeyboardView.Listener, LayoutPickerView.Listener, HandwritingView.Listener {
 
     private var engine: WubiEngine? = null
     private lateinit var prefs: Prefs
@@ -29,6 +30,20 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     private var picker: LayoutPickerView? = null
     /** 引擎当前是否在 9 键模式 */
     private var t9On = false
+    private var hwView: HandwritingView? = null
+    /** 手写面板正在显示 */
+    private var hwOn = false
+    private var hwCands: List<String> = emptyList()
+    private var hwTried = false
+    private var hwRec: Handwriting? = null
+    /** 手写识别器（第一次用时打开；模型缺失返回 null） */
+    private fun recognizer(): Handwriting? {
+        if (!hwTried) {
+            hwTried = true
+            hwRec = try { Handwriting.open(assets) } catch (t: Throwable) { Log.e(TAG, "handwriting open failed", t); null }
+        }
+        return hwRec
+    }
 
     private var chinese = true
     private var symbols = false
@@ -56,6 +71,8 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     override fun onDestroy() {
+        hwRec?.close()
+        hwRec = null
         engine?.close()
         engine = null
         super.onDestroy()
@@ -67,6 +84,8 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val k = KeyboardView(this).also { it.listener = this; it.theme = theme }
         val t = T9KeyboardView(this).also { it.listener = this; it.theme = theme; it.visibility = View.GONE }
         val p = LayoutPickerView(this).also { it.listener = this; it.theme = theme; it.visibility = View.GONE }
+        val hw = HandwritingView(this).also { it.listener = this; it.theme = theme; it.visibility = View.GONE }
+        hwView = hw
         bar = b
         keyboard = k
         t9View = t
@@ -74,6 +93,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val board = FrameLayout(this).apply {
             addView(k, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             addView(t, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            addView(hw, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             addView(p, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         return LinearLayout(this).apply {
@@ -116,6 +136,11 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         keyboard?.theme = theme
         bar?.theme = theme
         t9View?.theme = theme
+        hwView?.theme = theme
+        hwView?.vibrate = prefs.vibrate
+        hwView?.enterLabel = enterLabel(info)
+        hwView?.clearInk()
+        hwCands = emptyList()
         picker?.theme = theme
         keyboard?.vibrate = prefs.vibrate
         t9View?.vibrate = prefs.vibrate
@@ -133,6 +158,8 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onFinishInputView(finishingInput: Boolean) {
         picker?.visibility = View.GONE
+        hwView?.clearInk()
+        hwCands = emptyList()
         engine?.reset()
         engine?.flushUserDict()
         refresh()
@@ -143,6 +170,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onKey(key: KeyDef) {
         val e = engine
+        if (hwOn && hwKey(key)) { refresh(); return }
         when (key.code) {
             KeyCode.CHAR -> typeChar(applyShift(key.ch))
             KeyCode.SPACE -> {
@@ -194,6 +222,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     override fun onBackspaceRepeat() {
+        if (hwOn && (hwCands.isNotEmpty() || hwView?.hasInk == true)) return  // 手写中不连删已上屏的文字
         backspace()
         refresh()
     }
@@ -251,6 +280,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     // ---- 候选栏回调 ----
 
     override fun onCandidate(index: Int) {
+        if (hwOn && hwCands.isNotEmpty()) { commitHwCandidate(index); refresh(); return }
         engine?.selectOnPage(index)?.let { commit(it) }
         refresh()
     }
@@ -324,14 +354,20 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         keyboard?.spaceLabel = if (zh) mode else "English"
         bar?.modeLabel = mode
         t9View?.chinese = zh
+        hwView?.chinese = zh
         showBoard()
     }
 
     /** 按设置和当前状态决定显示 26 键还是 9 键，并同步引擎的 9 键开关 */
     private fun showBoard() {
         val useT9 = prefs.layout == com.wubi.ime.engine.KeyboardKind.T9 && isChinese() && !symbols
-        keyboard?.visibility = if (useT9) View.GONE else View.VISIBLE
+        val useHw = prefs.layout == com.wubi.ime.engine.KeyboardKind.HANDWRITING && isChinese() && !symbols &&
+            recognizer() != null
+        keyboard?.visibility = if (useT9 || useHw) View.GONE else View.VISIBLE
         t9View?.visibility = if (useT9) View.VISIBLE else View.GONE
+        hwView?.visibility = if (useHw) View.VISIBLE else View.GONE
+        if (!useHw && hwOn) { hwCands = emptyList(); hwView?.clearInk() }
+        hwOn = useHw
         if (useT9 != t9On) {
             t9On = useT9
             engine?.setT9(useT9)
@@ -361,6 +397,37 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         refresh()
     }
 
+    // ---- 手写 ----
+
+    override fun onStrokes(strokes: List<FloatArray>, width: Int, height: Int) {
+        hwCands = if (strokes.isEmpty()) emptyList() else recognizer()?.recognize(strokes, width, height) ?: emptyList()
+        refresh()
+    }
+
+    override fun onHwNextChar() {
+        hwCands.firstOrNull()?.let { commit(it) }
+        hwCands = emptyList()
+        refresh()
+    }
+
+    /** 手写面板上有候选时，空格/回车/标点/退格先处理候选；返回 true 表示已处理 */
+    private fun hwKey(key: KeyDef): Boolean {
+        if (hwCands.isEmpty()) return false
+        when (key.code) {
+            KeyCode.SPACE -> { commitHwCandidate(0); return true }
+            KeyCode.ENTER -> { commitHwCandidate(0); return true }
+            KeyCode.BACKSPACE -> { hwCands = emptyList(); hwView?.clearInk(); return true }  // 取消这个字
+            KeyCode.CHAR, KeyCode.SYMBOLS, KeyCode.LANG -> { commitHwCandidate(0); return false }  // 先上屏再照常处理
+            else -> return false
+        }
+    }
+
+    private fun commitHwCandidate(i: Int) {
+        hwCands.getOrNull(i)?.let { commit(it) }
+        hwCands = emptyList()
+        hwView?.clearInk()
+    }
+
     // ---- 键盘切换 ----
 
     override fun onLangLongPress() = showPicker()
@@ -369,7 +436,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     private fun showPicker() {
         val p = picker ?: return
         p.current = prefs.layout
-        p.disabled = setOf(com.wubi.ime.engine.KeyboardKind.HANDWRITING)  // 手写在 v0.2.1
+        p.disabled = if (recognizer() == null) setOf(com.wubi.ime.engine.KeyboardKind.HANDWRITING) else emptySet()
         p.visibility = View.VISIBLE
     }
 
@@ -396,6 +463,12 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val composing = e != null && e.composing
         var ctx = if (composing) e!!.context() else com.wubi.ime.engine.ComposeContext.EMPTY
         if (t9On && composing) ctx = ctx.copy(input = ctx.preedit)  // 候选栏左边显示拼音而不是数字
+        if (hwOn && hwCands.isNotEmpty()) {
+            val hint = prefs.engineConfig().pinyinWubiHint
+            ctx = com.wubi.ime.engine.ComposeContext("", "", 0, 0, false, false, hwCands.map {
+                com.wubi.ime.engine.Candidate(it, if (hint) e?.codeFor(it).orEmpty() else "", com.wubi.ime.engine.CandidateSource.PINYIN)
+            })
+        }
         bar?.ctx = ctx
         t9View?.let {
             it.composing = t9On && composing
