@@ -35,7 +35,10 @@ class LayoutPickerView(context: Context) : View(context) {
     private val tmp = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        // 只盖住键盘区：父布局是 wrap_content 时不要撑满（否则输入法窗口会变成全屏），
+        // FrameLayout 第二遍会按键盘高度以 EXACTLY 重新量
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
