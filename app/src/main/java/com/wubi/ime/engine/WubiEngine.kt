@@ -85,6 +85,10 @@ class WubiEngine : AutoCloseable {
     fun addUserWord(text: String): String = nativeAddUserWord(handle, text)
     /** 五笔编码（单字给全码），没有返回空串 */
     fun codeFor(text: String): String = nativeCodeFor(handle, text)
+    /** 繁体词典（s2t.bin）是否已加载 */
+    val traditionalAvailable: Boolean get() = nativeTraditionalAvailable(handle)
+    /** 按当前设置输出：开了简入繁出就转繁体（手写候选用） */
+    fun output(text: String): String = nativeOutput(handle, text)
 
     // ---- 9 键拼音：打开后用 t9Digit 输入数字，候选、空格、退格、回车照常走 processKey/selectOnPage ----
     fun setT9(on: Boolean) = nativeSetT9(handle, on)
@@ -135,6 +139,8 @@ class WubiEngine : AutoCloseable {
         @JvmStatic external fun nativeContext(h: Long): Array<String>
         @JvmStatic external fun nativeAddUserWord(h: Long, text: String): String
         @JvmStatic external fun nativeCodeFor(h: Long, text: String): String
+        @JvmStatic external fun nativeTraditionalAvailable(h: Long): Boolean
+        @JvmStatic external fun nativeOutput(h: Long, text: String): String
         @JvmStatic external fun nativeSetT9(h: Long, v: Boolean)
         @JvmStatic external fun nativeT9Digit(h: Long, d: Int): String?
         @JvmStatic external fun nativeT9Pick(h: Long, i: Int): Boolean

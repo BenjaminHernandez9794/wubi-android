@@ -33,7 +33,9 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     private var hwView: HandwritingView? = null
     /** 手写面板正在显示 */
     private var hwOn = false
-    private var hwCands: List<String> = emptyList()
+    /** 手写候选：识别结果是简体，开了简入繁出时显示/上屏繁体，编码提示按简体查 */
+    private class HwCand(val out: String, val simp: String)
+    private var hwCands: List<HwCand> = emptyList()
     private var hwTried = false
     private var hwRec: Handwriting? = null
     /** 手写识别器（第一次用时打开；模型缺失返回 null） */
@@ -129,9 +131,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        engine?.setConfig(prefs.engineConfig().let {
-            if (noLearning(info)) it.copy(learnWords = false, adaptivePinyin = false, adaptiveWubi = false) else it
-        })
+        applyConfig(info)
         val theme = KeyboardTheme.of(this)
         keyboard?.theme = theme
         bar?.theme = theme
@@ -296,9 +296,30 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             InputMode.WUBI -> InputMode.PINYIN
             InputMode.PINYIN -> InputMode.MIXED
         }
-        engine?.setConfig(prefs.engineConfig())
+        applyConfig(currentInputEditorInfo)
+        t9On = false
         applyLang()
         refresh()
+    }
+
+    /** 简入繁出开关（工具栏「简体/繁体」），设置页里也有同一个开关 */
+    override fun onTraditionalClick() {
+        if (engine?.traditionalAvailable != true) return
+        prefs.traditional = !prefs.traditional
+        applyConfig(currentInputEditorInfo)
+        t9On = false
+        hwCands = emptyList()
+        hwView?.clearInk()
+        applyLang()
+        refresh()
+    }
+
+    /** 把设置写进引擎（会 Reset 组字状态）；密码等字段不造词不调频 */
+    private fun applyConfig(info: EditorInfo?) {
+        engine?.setConfig(prefs.engineConfig().let {
+            if (info != null && noLearning(info)) it.copy(learnWords = false, adaptivePinyin = false, adaptiveWubi = false) else it
+        })
+        bar?.traditional = if (engine?.traditionalAvailable == true) prefs.traditional else null
     }
 
     override fun onSettingsClick() {
@@ -400,12 +421,14 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     // ---- 手写 ----
 
     override fun onStrokes(strokes: List<FloatArray>, width: Int, height: Int) {
-        hwCands = if (strokes.isEmpty()) emptyList() else recognizer()?.recognize(strokes, width, height) ?: emptyList()
+        val raw = if (strokes.isEmpty()) emptyList() else recognizer()?.recognize(strokes, width, height) ?: emptyList()
+        val e = engine
+        hwCands = raw.map { HwCand(e?.output(it) ?: it, it) }.distinctBy { it.out }
         refresh()
     }
 
     override fun onHwNextChar() {
-        hwCands.firstOrNull()?.let { commit(it) }
+        hwCands.firstOrNull()?.let { commit(it.out) }
         hwCands = emptyList()
         refresh()
     }
@@ -423,7 +446,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     private fun commitHwCandidate(i: Int) {
-        hwCands.getOrNull(i)?.let { commit(it) }
+        hwCands.getOrNull(i)?.let { commit(it.out) }
         hwCands = emptyList()
         hwView?.clearInk()
     }
@@ -466,7 +489,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         if (hwOn && hwCands.isNotEmpty()) {
             val hint = prefs.engineConfig().pinyinWubiHint
             ctx = com.wubi.ime.engine.ComposeContext("", "", 0, 0, false, false, hwCands.map {
-                com.wubi.ime.engine.Candidate(it, if (hint) e?.codeFor(it).orEmpty() else "", com.wubi.ime.engine.CandidateSource.PINYIN)
+                com.wubi.ime.engine.Candidate(it.out, if (hint) e?.codeFor(it.simp).orEmpty() else "", com.wubi.ime.engine.CandidateSource.PINYIN)
             })
         }
         bar?.ctx = ctx

@@ -201,3 +201,11 @@ JNI_FN(jobjectArray, nativeT9Syllables)(JNIEnv* env, jclass, jlong h) {
 JNI_FN(jstring, nativeCodeFor)(JNIEnv* env, jclass, jlong h, jstring text) {
   return ToJ(env, E(h)->CodeFor(ToStdUtf16(env, text)));
 }
+
+JNI_FN(jboolean, nativeTraditionalAvailable)(JNIEnv*, jclass, jlong h) {
+  return E(h)->traditional_available() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNI_FN(jstring, nativeOutput)(JNIEnv* env, jclass, jlong h, jstring text) {
+  return ToJ(env, E(h)->Output(ToStdUtf16(env, text)));
+}

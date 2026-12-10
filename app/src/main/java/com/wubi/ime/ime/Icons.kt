@@ -129,4 +129,15 @@ object Icons {
         stroke(p, s, color)
         c.drawLine(cx - w * 0.4f, cy + h * 0.5f, cx + w * 0.4f, cy + h * 0.5f, p)
     }
+
+    /** 简/繁：两个错开的方块（像“转换”）；on=true 时前面的方块实心 */
+    fun script(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, color: Int, on: Boolean) {
+        val a = s * 0.27f
+        val r = s * 0.07f
+        stroke(p, s, color)
+        c.drawRoundRect(cx - a * 1.25f, cy - a * 1.25f, cx + a * 0.35f, cy + a * 0.35f, r, r, p)
+        if (on) p.style = Paint.Style.FILL_AND_STROKE
+        c.drawRoundRect(cx - a * 0.35f, cy - a * 0.35f, cx + a * 1.25f, cy + a * 1.25f, r, r, p)
+        stroke(p, s, color)
+    }
 }

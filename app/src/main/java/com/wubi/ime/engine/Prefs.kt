@@ -23,11 +23,17 @@ class Prefs(context: Context) {
         get() = KeyboardKind.entries.getOrElse(sp.getInt(KEY_LAYOUT, 0)) { KeyboardKind.QWERTY }
         set(v) = sp.edit().putInt(KEY_LAYOUT, v.ordinal).apply()
 
-    fun engineConfig() = EngineConfig(mode = mode)
+    /** 简入繁出：照常用简体编码/拼音输入，候选和上屏是繁体 */
+    var traditional: Boolean
+        get() = sp.getBoolean(KEY_TRADITIONAL, false)
+        set(v) = sp.edit().putBoolean(KEY_TRADITIONAL, v).apply()
+
+    fun engineConfig() = EngineConfig(mode = mode, traditional = traditional)
 
     companion object {
         const val KEY_MODE = "mode"
         const val KEY_VIBRATE = "vibrate"
         const val KEY_LAYOUT = "layout"
+        const val KEY_TRADITIONAL = "traditional"
     }
 }

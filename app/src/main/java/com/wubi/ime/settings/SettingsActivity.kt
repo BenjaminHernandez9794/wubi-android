@@ -113,6 +113,7 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
     var mode by remember { mutableStateOf(prefs.mode) }
     var vibrate by remember { mutableStateOf(prefs.vibrate) }
     var layout by remember { mutableStateOf(prefs.layout) }
+    var traditional by remember { mutableStateOf(prefs.traditional) }
     var test by remember { mutableStateOf("") }
 
     Column(
@@ -158,6 +159,15 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
                 }
             }
             Text("也可以长按键盘上的“中/英”键，或点工具栏的“键盘”切换。9 键只用于拼音，五笔请用 26 键。手写离线识别，不联网。",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Section("繁体") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("简入繁出", Modifier.weight(1f))
+                Switch(checked = traditional, onCheckedChange = { traditional = it; prefs.traditional = it })
+            }
+            Text("照常用五笔、拼音或手写输入简体，候选和上屏的是繁体（OpenCC 词典，词组优先，如“头发”→“頭髮”）。也可以点键盘工具栏的“简体/繁体”切换。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
