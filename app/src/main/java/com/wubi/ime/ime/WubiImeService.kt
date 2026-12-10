@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.wubi.ime.engine.DictInstaller
@@ -83,12 +84,17 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             // 否则系统的“收起键盘”按钮和手势条会压在最后一行按键上
             setOnApplyWindowInsetsListener { v, insets ->
                 val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val t = WindowInsets.Type.navigationBars() or WindowInsets.Type.tappableElement() or
+                    var t = WindowInsets.Type.navigationBars() or WindowInsets.Type.tappableElement() or
                         WindowInsets.Type.mandatorySystemGestures()
+                    // Android 15 起系统的“收起键盘/切换输入法”按钮条算 captionBar
+                    if (Build.VERSION.SDK_INT >= 35) t = t or WindowInsets.Type.captionBar()
                     val nav = insets.getInsets(t).bottom
+                    val navBarHidden = Build.VERSION.SDK_INT >= 35 && hideImeNavBar &&
+                        !insets.isVisible(WindowInsets.Type.captionBar())
                     // 手势导航下系统报的导航栏只有手势条高度（约 24dp），但键盘弹出时系统还会在这一条里
-                    // 画“收起键盘/切换输入法”两个按钮，实际占约 48dp。所以只要有导航栏，就至少让出 48dp。
-                    if (nav > 0) maxOf(nav, (48 * resources.displayMetrics.density).toInt()) else 0
+                    // 画“收起键盘/切换输入法”两个按钮，实际占约 48dp。所以只要有导航栏，就至少让出 48dp；
+                    // 按钮条已隐藏时只留手势条的高度。
+                    if (nav > 0 && !navBarHidden) maxOf(nav, (48 * resources.displayMetrics.density).toInt()) else nav
                 } else {
                     @Suppress("DEPRECATION") insets.systemWindowInsetBottom
                 }
@@ -100,6 +106,26 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         }
     }
 
+    /** 系统导航栏里的输入法按钮条（收起键盘 + 切换输入法）是否已请求隐藏 */
+    private var hideImeNavBar = false
+
+    /**
+     * 只启用了本输入法时，“切换输入法”不会出现、“收起键盘”和工具栏的「收起」重复，
+     * 所以请求系统隐藏这条按钮条，省出底部留白（Android 15+ 才支持；部分厂商系统可能不理会）。
+     * 启用了多个输入法时保留，方便切换。
+     */
+    private fun updateImeNavBar() {
+        if (Build.VERSION.SDK_INT < 35) return
+        val only = try {
+            getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.size == 1
+        } catch (t: Throwable) { false }
+        val decor = window?.window?.decorView ?: return
+        val c = decor.windowInsetsController ?: return
+        hideImeNavBar = only
+        if (only) c.hide(WindowInsets.Type.captionBar()) else c.show(WindowInsets.Type.captionBar())
+        decor.requestApplyInsets()
+    }
+
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         engine?.reset()
@@ -109,6 +135,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        updateImeNavBar()
         applyConfig(info)
         val theme = KeyboardTheme.of(this)
         keyboard?.theme = theme
