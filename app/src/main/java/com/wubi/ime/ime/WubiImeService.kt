@@ -68,7 +68,12 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             // 否则系统的“收起键盘”按钮和手势条会压在最后一行按键上
             setOnApplyWindowInsetsListener { v, insets ->
                 val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                    val t = WindowInsets.Type.navigationBars() or WindowInsets.Type.tappableElement() or
+                        WindowInsets.Type.mandatorySystemGestures()
+                    val nav = insets.getInsets(t).bottom
+                    // 手势导航下系统报的导航栏只有手势条高度（约 24dp），但键盘弹出时系统还会在这一条里
+                    // 画“收起键盘/切换输入法”两个按钮，实际占约 48dp。所以只要有导航栏，就至少让出 48dp。
+                    if (nav > 0) maxOf(nav, (48 * resources.displayMetrics.density).toInt()) else 0
                 } else {
                     @Suppress("DEPRECATION") insets.systemWindowInsetBottom
                 }

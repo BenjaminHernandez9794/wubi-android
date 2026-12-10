@@ -44,9 +44,9 @@ object KeyboardLayouts {
             listOf(
                 KeyDef(KeyCode.SYMBOLS, "?123", weight = 1.5f, fn = true),
                 KeyDef(KeyCode.CHAR, ",", ',', fn = true, up = '\\'),
-                KeyDef(KeyCode.LANG, "中", weight = 1.2f, fn = true),
                 KeyDef(KeyCode.SPACE, "五笔", weight = 4.1f),
                 KeyDef(KeyCode.CHAR, ".", '.', fn = true, up = '^'),
+                KeyDef(KeyCode.LANG, "中", weight = 1.2f, fn = true),
                 KeyDef(KeyCode.ENTER, "", weight = 1.7f),
             ),
         ),
