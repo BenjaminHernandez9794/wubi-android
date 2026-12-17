@@ -3,7 +3,7 @@
 86 五笔 + 拼音混输输入法的 Android 版，复用 [wubi](https://github.com/BenjaminHernandez9794/wubi)（Windows 版）的 C++ 引擎和码表。
 
 - 最低 Android 8.0（API 26），arm64-v8a / armeabi-v7a / x86_64
-- 不申请网络权限，词库和输入记录只在本机
+- 在线词库：拼音用白霜拼音（rime-frost），五笔码表、繁体词典一起，每天后台静默检查更新（与 Windows 版共用 wubi 仓库的预发布 `dicts`）；网络只用来下载词库，输入记录和用户词库只在本机
 - 设计方案：[docs/design-v1.md](docs/design-v1.md)，UI 稿：[design/ui-v1/mockup.png](design/ui-v1/mockup.png)
 
 ## 目录
@@ -49,4 +49,4 @@ scripts/sync-core.sh ../wubi
 
 ## 许可
 
-码表来源：极点五笔 86（core/data/src/LICENSE.wubi86_jidian）、rime 简体拼音（LICENSE.pinyin_simp）、OpenCC（LICENSE.opencc）。
+码表来源：极点五笔 86（core/data/src/LICENSE.wubi86_jidian）、rime 简体拼音（LICENSE.pinyin_simp）、OpenCC（LICENSE.opencc）。在线词库另含白霜拼音 rime-frost（GPL-3.0，不打进 APK，单独下载，许可证见 wubi 仓库 dicts 预发布附件）。

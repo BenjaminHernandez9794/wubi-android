@@ -4,9 +4,12 @@
 set -euo pipefail
 SRC="${1:-../wubi}"
 DST="$(cd "$(dirname "$0")/.." && pwd)/core"
-rm -rf "$DST/engine" "$DST/data" "$DST/tests"
+# 注意：9 键解码 engine/{include/wubi/t9.h,src/t9.cpp} 及 engine.cpp/engine.h/tests 里的 9 键部分只在安卓端，
+# 同步后要合回来（或者用 git diff 上游两个提交之间的差异 + git apply --3way --directory=core）
+rm -rf "$DST/engine" "$DST/data" "$DST/tests" "$DST/third_party/puff"
 cp -r "$SRC/engine" "$SRC/data" "$SRC/tests" "$DST/"
-cp "$SRC/tools/wubi_cli.cpp" "$DST/tools/"
+mkdir -p "$DST/third_party" && cp -r "$SRC/third_party/puff" "$DST/third_party/"
+cp "$SRC/tools/wubi_cli.cpp" "$SRC/tools/update_core.h" "$DST/tools/"
 find "$DST" -name "__pycache__" -prune -exec rm -rf {} +
 echo "BenjaminHernandez9794/wubi@$(git -C "$SRC" rev-parse HEAD)" > "$DST/UPSTREAM"
 echo "synced: $(cat "$DST/UPSTREAM")"

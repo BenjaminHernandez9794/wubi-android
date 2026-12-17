@@ -37,6 +37,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wubi.ime.BuildConfig
+import com.wubi.ime.engine.DictUpdater
 import com.wubi.ime.engine.InputMode
 import com.wubi.ime.engine.KeyboardKind
 import com.wubi.ime.engine.Prefs
@@ -56,6 +62,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = Prefs(this)
+        DictUpdater.schedule(this)
         setContent {
             MintTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -121,7 +128,7 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("五笔输入法", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("86 五笔 · 五笔拼音混输 · 不联网", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("86 五笔 · 五笔拼音混输 · 输入内容不上传", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Section("启用") {
             Step(1, "在系统设置里开启“五笔输入法”", status.enabled) {
@@ -171,6 +178,8 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
+        DictSection(prefs)
+
         Section("按键") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("按键振动", Modifier.weight(1f))
@@ -184,11 +193,56 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
             if (!status.selected && status.enabled) OutlinedButton(onClick = onPick) { Text("选择输入法") }
         }
 
-        Text("版本 ${BuildConfig.VERSION_NAME} · 码表：极点五笔 86、rime 简体拼音、OpenCC",
+        Text("版本 ${BuildConfig.VERSION_NAME} · 码表：极点五笔 86（MIT）、白霜拼音 rime-frost（GPL-3.0，在线下载）、rime 简体拼音（内置）、OpenCC",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
     }
 }
+
+/** 在线词库：当前版本、自动更新、仅 Wi-Fi、镜像、立即检查 */
+@Composable
+private fun DictSection(prefs: Prefs) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var auto by remember { mutableStateOf(prefs.dictAutoUpdate) }
+    var wifi by remember { mutableStateOf(prefs.dictWifiOnly) }
+    var mirror by remember { mutableStateOf(prefs.dictMirror) }
+    var current by remember { mutableStateOf(dictStatus(context, prefs)) }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("") }
+
+    Section("词库") {
+        Text(current)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("自动更新词库", Modifier.weight(1f))
+            Switch(checked = auto, onCheckedChange = { auto = it; prefs.dictAutoUpdate = it; DictUpdater.schedule(context) })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("只用 Wi-Fi 下载", Modifier.weight(1f))
+            Switch(checked = wifi, enabled = auto,
+                onCheckedChange = { wifi = it; prefs.dictWifiOnly = it; DictUpdater.schedule(context) })
+        }
+        OutlinedTextField(value = mirror, onValueChange = { mirror = it; prefs.dictMirror = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("GitHub 镜像（可留空）") }, placeholder = { Text("例如 https://ghfast.top/") })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(enabled = !checking, onClick = {
+                checking = true; result = "正在检查…"
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { DictUpdater.runOnce(context.applicationContext, force = true) }
+                    result = r.message; checking = false; current = dictStatus(context, prefs)
+                }
+            }) { Text("立即检查") }
+            if (result.isNotEmpty()) Text(result, Modifier.padding(start = 12.dp), fontSize = 13.sp)
+        }
+        Text("拼音用白霜拼音（约 61 万词），五笔码表和繁体词典也一起更新。每天在后台检查一次，有新版本就静默下载、校验后换上，不用重启输入法；下载完成前用内置词库。网络只用来下载词库，输入内容不会上传。",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun dictStatus(context: Context, prefs: Prefs): String =
+    if (DictUpdater.currentOnlineDir(context) != null) "当前：在线词库 ${prefs.dictLabel.ifEmpty { prefs.dictVersion }}（白霜拼音）"
+    else "当前：内置词库（rime 简体拼音），在线词库等待下载"
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {

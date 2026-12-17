@@ -28,6 +28,32 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_TRADITIONAL, false)
         set(v) = sp.edit().putBoolean(KEY_TRADITIONAL, v).apply()
 
+    // ---- 在线词库（白霜拼音 + 极点五笔 + OpenCC，每天后台静默检查） ----
+    var dictAutoUpdate: Boolean
+        get() = sp.getBoolean(KEY_DICT_AUTO, true)
+        set(v) = sp.edit().putBoolean(KEY_DICT_AUTO, v).apply()
+
+    /** 只在 Wi-Fi（不计流量的网络）下载 */
+    var dictWifiOnly: Boolean
+        get() = sp.getBoolean(KEY_DICT_WIFI, true)
+        set(v) = sp.edit().putBoolean(KEY_DICT_WIFI, v).apply()
+
+    /** GitHub 镜像前缀，例如 https://ghfast.top/ ；空 = 直连 */
+    var dictMirror: String
+        get() = sp.getString(KEY_DICT_MIRROR, "") ?: ""
+        set(v) = sp.edit().putString(KEY_DICT_MIRROR, v.trim()).apply()
+
+    /** 当前在用的在线词库目录（空 = 用内置词库） */
+    val dictDir: String get() = sp.getString(KEY_DICT_DIR, "") ?: ""
+    val dictVersion: String get() = sp.getString(KEY_DICT_VERSION, "") ?: ""
+    val dictLabel: String get() = sp.getString(KEY_DICT_LABEL, "") ?: ""
+    val dictLastCheck: Long get() = sp.getLong(KEY_DICT_CHECKED, 0L)
+
+    fun setOnlineDict(dir: String, version: String, label: String) =
+        sp.edit().putString(KEY_DICT_DIR, dir).putString(KEY_DICT_VERSION, version).putString(KEY_DICT_LABEL, label).apply()
+
+    fun markDictChecked() = sp.edit().putLong(KEY_DICT_CHECKED, System.currentTimeMillis()).apply()
+
     fun engineConfig() = EngineConfig(mode = mode, traditional = traditional)
 
     companion object {
@@ -35,5 +61,12 @@ class Prefs(context: Context) {
         const val KEY_VIBRATE = "vibrate"
         const val KEY_LAYOUT = "layout"
         const val KEY_TRADITIONAL = "traditional"
+        const val KEY_DICT_AUTO = "dict_auto_update"
+        const val KEY_DICT_WIFI = "dict_wifi_only"
+        const val KEY_DICT_MIRROR = "dict_mirror"
+        const val KEY_DICT_DIR = "dict_dir"
+        const val KEY_DICT_VERSION = "dict_version"
+        const val KEY_DICT_LABEL = "dict_label"
+        const val KEY_DICT_CHECKED = "dict_checked"
     }
 }

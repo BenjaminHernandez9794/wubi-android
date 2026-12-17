@@ -47,12 +47,21 @@ Engine::~Engine() = default;
 bool Engine::Load(const std::string& data_dir, std::string* error) {
   std::string dir = data_dir;
   if (!dir.empty() && dir.back() != '/' && dir.back() != '\\') dir += '/';
+  {
+    // 先在临时对象里验证，失败时不动已加载的词库（在线词库热替换时用得上）
+    Dict w, p;
+    if (!w.Load(dir + "wubi86.bin", error)) return false;
+    if (!p.Load(dir + "pinyin.bin", error)) return false;
+    if (w.kind() != DictKind::Wubi || p.kind() != DictKind::Pinyin) {
+      if (error) *error = "dictionary kind mismatch";
+      return false;
+    }
+  }
+  t9dec_.reset();
+  pinyin_.reset();
+  encoder_.reset();
   if (!wubi_.Load(dir + "wubi86.bin", error)) return false;
   if (!pinyin_dict_.Load(dir + "pinyin.bin", error)) return false;
-  if (wubi_.kind() != DictKind::Wubi || pinyin_dict_.kind() != DictKind::Pinyin) {
-    if (error) *error = "dictionary kind mismatch";
-    return false;
-  }
   pinyin_ = std::make_unique<Pinyin>(&pinyin_dict_);
   t9dec_ = std::make_unique<T9>(&pinyin_dict_);
   encoder_ = std::make_unique<WubiEncoder>(&wubi_);

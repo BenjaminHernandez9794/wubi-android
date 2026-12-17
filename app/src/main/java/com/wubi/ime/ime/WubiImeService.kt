@@ -12,7 +12,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.content.SharedPreferences
 import com.wubi.ime.engine.DictInstaller
+import com.wubi.ime.engine.DictUpdater
 import com.wubi.ime.engine.InputMode
 import com.wubi.ime.engine.Prefs
 import com.wubi.ime.engine.WubiEngine
@@ -36,13 +38,25 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     /** 当前输入框不允许中文（密码、网址、邮箱等），强制英文且不学习 */
     private var forceAscii = false
 
+    /** 在线词库已换了新目录，等不组字时重新加载 */
+    private var dictReloadPending = false
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.KEY_DICT_DIR) { dictReloadPending = true; maybeReloadDict() }
+    }
+
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        prefs.sp.registerOnSharedPreferenceChangeListener(prefListener)
         try {
-            val dir = DictInstaller.install(this)
             val e = WubiEngine()
-            val err = e.load(dir.absolutePath)
+            // 先用在线词库（白霜拼音等），加载不了再用 APK 内置词库
+            val online = DictUpdater.currentOnlineDir(this)
+            var err = online?.let { e.load(it.absolutePath) } ?: "no online dict"
+            if (err != null) {
+                if (online != null) Log.w(TAG, "online dict load failed: $err")
+                err = e.load(DictInstaller.install(this).absolutePath)
+            }
             if (err != null) {
                 Log.e(TAG, "engine load failed: $err")
                 e.close()
@@ -54,9 +68,21 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         } catch (t: Throwable) {
             Log.e(TAG, "engine init failed", t)
         }
+        try { DictUpdater.schedule(this) } catch (t: Throwable) { Log.w(TAG, "schedule dict update failed", t) }
+    }
+
+    /** 词库热替换：不在组字时换上新目录；Engine::Load 先验证再替换，失败保留原词库 */
+    private fun maybeReloadDict() {
+        val e = engine ?: return
+        if (!dictReloadPending || e.composing) return
+        val dir = DictUpdater.currentOnlineDir(this) ?: return
+        dictReloadPending = false
+        e.load(dir.absolutePath)?.let { Log.w(TAG, "online dict reload failed: $it") }
+            ?: run { applyConfig(currentInputEditorInfo); Log.i(TAG, "online dict reloaded: ${dir.name}") }
     }
 
     override fun onDestroy() {
+        prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
         engine?.close()
         engine = null
         super.onDestroy()
@@ -135,6 +161,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        maybeReloadDict()
         updateImeNavBar()
         applyConfig(info)
         val theme = KeyboardTheme.of(this)
