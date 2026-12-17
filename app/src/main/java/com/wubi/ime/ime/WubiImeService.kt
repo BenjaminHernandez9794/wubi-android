@@ -52,7 +52,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             val e = WubiEngine()
             // 先用在线词库（白霜拼音等），加载不了再用 APK 内置词库
             val online = DictUpdater.currentOnlineDir(this)
-            var err = online?.let { e.load(it.absolutePath) } ?: "no online dict"
+            var err: String? = if (online != null) e.load(online.absolutePath) else "no online dict"
             if (err != null) {
                 if (online != null) Log.w(TAG, "online dict load failed: $err")
                 err = e.load(DictInstaller.install(this).absolutePath)
