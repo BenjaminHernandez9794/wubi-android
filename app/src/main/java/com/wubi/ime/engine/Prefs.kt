@@ -28,6 +28,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_TRADITIONAL, false)
         set(v) = sp.edit().putBoolean(KEY_TRADITIONAL, v).apply()
 
+    /** 记录剪贴板历史（只存本机） */
+    var clipboardHistory: Boolean
+        get() = sp.getBoolean(KEY_CLIPBOARD, true)
+        set(v) = sp.edit().putBoolean(KEY_CLIPBOARD, v).apply()
+
     // ---- 在线词库（白霜拼音 + 极点五笔 + OpenCC，每天后台静默检查） ----
     var dictAutoUpdate: Boolean
         get() = sp.getBoolean(KEY_DICT_AUTO, true)
@@ -61,6 +66,7 @@ class Prefs(context: Context) {
         const val KEY_VIBRATE = "vibrate"
         const val KEY_LAYOUT = "layout"
         const val KEY_TRADITIONAL = "traditional"
+        const val KEY_CLIPBOARD = "clipboard_history"
         const val KEY_DICT_AUTO = "dict_auto_update"
         const val KEY_DICT_WIFI = "dict_wifi_only"
         const val KEY_DICT_MIRROR = "dict_mirror"

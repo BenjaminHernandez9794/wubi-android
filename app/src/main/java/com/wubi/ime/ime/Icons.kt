@@ -140,4 +140,32 @@ object Icons {
         c.drawRoundRect(cx - a * 0.35f, cy - a * 0.35f, cx + a * 1.25f, cy + a * 1.25f, r, r, p)
         stroke(p, s, color)
     }
+
+    /** 剪贴板：板子 + 顶部夹子 + 两行字 */
+    fun clipboard(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, color: Int) {
+        val w = s * 0.3f
+        val h = s * 0.38f
+        stroke(p, s, color)
+        c.drawRoundRect(cx - w, cy - h * 0.82f, cx + w, cy + h, s * 0.07f, s * 0.07f, p)
+        c.drawRoundRect(cx - w * 0.45f, cy - h * 1.05f, cx + w * 0.45f, cy - h * 0.62f, s * 0.04f, s * 0.04f, p)
+        c.drawLine(cx - w * 0.5f, cy - h * 0.05f, cx + w * 0.5f, cy - h * 0.05f, p)
+        c.drawLine(cx - w * 0.5f, cy + h * 0.42f, cx + w * 0.2f, cy + h * 0.42f, p)
+    }
+
+    /** 关闭/删除：× */
+    fun close(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, color: Int) {
+        val h = s * 0.22f
+        stroke(p, s, color)
+        c.drawLine(cx - h, cy - h, cx + h, cy + h, p)
+        c.drawLine(cx - h, cy + h, cx + h, cy - h, p)
+    }
+
+    /** 置顶：图钉（圆头 + 针） */
+    fun pin(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, color: Int) {
+        stroke(p, s, color)
+        p.style = Paint.Style.FILL
+        c.drawCircle(cx, cy - s * 0.12f, s * 0.16f, p)
+        stroke(p, s, color)
+        c.drawLine(cx, cy, cx, cy + s * 0.3f, p)
+    }
 }

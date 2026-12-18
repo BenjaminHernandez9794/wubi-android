@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.content.SharedPreferences
 import com.wubi.ime.engine.DictInstaller
 import com.wubi.ime.engine.DictUpdater
+import com.wubi.ime.engine.ClipboardHistory
+import android.content.ClipboardManager
 import com.wubi.ime.engine.InputMode
 import com.wubi.ime.engine.Prefs
 import com.wubi.ime.engine.WubiEngine
@@ -22,7 +24,7 @@ import com.wubi.ime.settings.SettingsActivity
 import java.io.File
 
 class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBarView.Listener,
-    T9KeyboardView.Listener, LayoutPickerView.Listener {
+    T9KeyboardView.Listener, LayoutPickerView.Listener, ClipboardPanelView.Listener {
 
     private var engine: WubiEngine? = null
     private lateinit var prefs: Prefs
@@ -30,6 +32,11 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     private var bar: CandidateBarView? = null
     private var t9View: T9KeyboardView? = null
     private var picker: LayoutPickerView? = null
+    private var clipPanel: ClipboardPanelView? = null
+    private var clipHistory: ClipboardHistory? = null
+    private var clipManager: ClipboardManager? = null
+    /** 系统剪贴板变化就记一条（本输入法是默认输入法时 Android 10+ 才允许读） */
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboard() }
     /** 引擎当前是否在 9 键模式 */
     private var t9On = false
 
@@ -68,6 +75,10 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         } catch (t: Throwable) {
             Log.e(TAG, "engine init failed", t)
         }
+        try {
+            clipHistory = ClipboardHistory(this)
+            clipManager = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipListener) }
+        } catch (t: Throwable) { Log.w(TAG, "clipboard init failed", t) }
         try { DictUpdater.schedule(this) } catch (t: Throwable) { Log.w(TAG, "schedule dict update failed", t) }
     }
 
@@ -83,6 +94,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onDestroy() {
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
+        clipManager?.removePrimaryClipChangedListener(clipListener)
         engine?.close()
         engine = null
         super.onDestroy()
@@ -94,6 +106,8 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val k = KeyboardView(this).also { it.listener = this; it.theme = theme }
         val t = T9KeyboardView(this).also { it.listener = this; it.theme = theme; it.visibility = View.GONE }
         val p = LayoutPickerView(this).also { it.listener = this; it.theme = theme; it.visibility = View.GONE }
+        val cp = ClipboardPanelView(this).also { it.listener = this; it.theme = theme; it.visibility = View.GONE }
+        clipPanel = cp
         bar = b
         keyboard = k
         t9View = t
@@ -102,6 +116,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             addView(k, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             addView(t, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             addView(p, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(cp, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -169,9 +184,12 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         bar?.theme = theme
         t9View?.theme = theme
         picker?.theme = theme
+        clipPanel?.theme = theme
         keyboard?.vibrate = prefs.vibrate
         t9View?.vibrate = prefs.vibrate
         picker?.visibility = View.GONE
+        clipPanel?.visibility = View.GONE
+        captureClipboard()  // 输入法没在跑时复制的内容，弹出键盘时补记
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         symbols = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
         keyboard?.rows = if (symbols) KeyboardLayouts.SYMBOLS else KeyboardLayouts.QWERTY
@@ -185,6 +203,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onFinishInputView(finishingInput: Boolean) {
         picker?.visibility = View.GONE
+        clipPanel?.visibility = View.GONE
         engine?.reset()
         engine?.flushUserDict()
         refresh()
@@ -461,6 +480,54 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         picker?.visibility = View.GONE
     }
 
+    // ---- 剪贴板历史 ----
+
+    private fun captureClipboard() {
+        if (!prefs.clipboardHistory) return
+        val h = clipHistory ?: return
+        val cm = clipManager ?: return
+        // 密码框里复制的不记
+        if (isPasswordField(currentInputEditorInfo)) return
+        val text = ClipboardHistory.currentText(this, cm) ?: return
+        if (h.add(text) && clipPanel?.visibility == View.VISIBLE) clipPanel?.entries = h.entries
+    }
+
+    override fun onClipboardClick() {
+        val cp = clipPanel ?: return
+        picker?.visibility = View.GONE
+        captureClipboard()
+        cp.recording = prefs.clipboardHistory
+        cp.entries = clipHistory?.entries ?: emptyList()
+        cp.visibility = View.VISIBLE
+    }
+
+    override fun onClipPaste(text: String) {
+        val e = engine
+        if (e != null && e.composing) commit(e.takeRawInput())
+        currentInputConnection?.commitText(text, 1)
+        clipPanel?.visibility = View.GONE
+        refresh()
+    }
+
+    override fun onClipDelete(e: ClipboardHistory.Entry) {
+        clipHistory?.remove(e)
+        clipPanel?.entries = clipHistory?.entries ?: emptyList()
+    }
+
+    override fun onClipTogglePin(e: ClipboardHistory.Entry) {
+        clipHistory?.togglePin(e)
+        clipPanel?.entries = clipHistory?.entries ?: emptyList()
+    }
+
+    override fun onClipClear() {
+        clipHistory?.clearUnpinned()
+        clipPanel?.entries = clipHistory?.entries ?: emptyList()
+    }
+
+    override fun onClipClose() {
+        clipPanel?.visibility = View.GONE
+    }
+
     private fun refresh() {
         val e = engine
         val composing = e != null && e.composing
@@ -489,6 +556,15 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             EditorInfo.IME_ACTION_DONE -> "完成"
             else -> ""
         }
+    }
+
+    private fun isPasswordField(info: EditorInfo?): Boolean {
+        info ?: return false
+        if (info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER)
+            return info.inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val v = info.inputType and InputType.TYPE_MASK_VARIATION
+        return v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
     }
 
     private fun isAsciiField(info: EditorInfo): Boolean {

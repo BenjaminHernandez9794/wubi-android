@@ -121,6 +121,7 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
     var vibrate by remember { mutableStateOf(prefs.vibrate) }
     var layout by remember { mutableStateOf(prefs.layout) }
     var traditional by remember { mutableStateOf(prefs.traditional) }
+    var clipboard by remember { mutableStateOf(prefs.clipboardHistory) }
     var test by remember { mutableStateOf("") }
 
     Column(
@@ -175,6 +176,15 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
                 Switch(checked = traditional, onCheckedChange = { traditional = it; prefs.traditional = it })
             }
             Text("照常用五笔或拼音输入简体，候选和上屏的是繁体（OpenCC 词典，词组优先，如“头发”→“頭髮”）。也可以点键盘工具栏的“简体/繁体”切换。",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Section("剪贴板") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("记录剪贴板历史", Modifier.weight(1f))
+                Switch(checked = clipboard, onCheckedChange = { clipboard = it; prefs.clipboardHistory = it })
+            }
+            Text("点键盘工具栏的“剪贴板”查看最近复制的 50 条文字，点一下直接粘贴，长按置顶，× 删除。只存在手机里，不上传；密码框和标记为敏感的内容（Android 13+）不记录。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 

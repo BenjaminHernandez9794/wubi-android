@@ -26,6 +26,7 @@ class CandidateBarView(context: Context) : View(context) {
         fun onKeyboardClick()
         fun onTraditionalClick()
         fun onHideClick()
+        fun onClipboardClick()
     }
 
     var listener: Listener? = null
@@ -63,9 +64,9 @@ class CandidateBarView(context: Context) : View(context) {
     private var contentWidth = 0f
     private var scrollX0 = 0f
 
-    private val tools = arrayOf(RectF(), RectF(), RectF(), RectF(), RectF())
-    /** 工具栏各格对应的按钮：0 模式 1 简繁 2 键盘 3 设置 4 收起 */
-    private var toolIds = intArrayOf(0, 1, 2, 3, 4)
+    private val tools = arrayOf(RectF(), RectF(), RectF(), RectF(), RectF(), RectF())
+    /** 工具栏各格对应的按钮：0 模式 1 简繁 2 键盘 3 设置 4 收起（只有图标） 5 剪贴板 */
+    private var toolIds = intArrayOf(0, 1, 2, 5, 3, 4)
     private val tmp = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -75,8 +76,8 @@ class CandidateBarView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         layoutCandidates()
         // 模式按钮文字长，多给一点宽度
-        toolIds = if (traditional == null) intArrayOf(0, 2, 3, 4) else intArrayOf(0, 1, 2, 3, 4)
-        val all = floatArrayOf(1.3f, 0.95f, 0.95f, 0.9f, 0.9f)
+        toolIds = if (traditional == null) intArrayOf(0, 2, 5, 3, 4) else intArrayOf(0, 1, 2, 5, 3, 4)
+        val all = floatArrayOf(1.25f, 0.95f, 0.95f, 0.95f, 0.55f, 1.15f)
         val weights = toolIds.map { all[it] }
         val unit = w / weights.sum()
         var x = 0f
@@ -161,7 +162,7 @@ class CandidateBarView(context: Context) : View(context) {
     /** 工具栏：图标 + 文字，整组在各自格子里居中 */
     private fun drawTools(canvas: Canvas) {
         val trad = traditional == true
-        val labels = arrayOf(modeLabel, if (trad) "繁体" else "简体", "键盘", "设置", "收起")
+        val labels = arrayOf(modeLabel, if (trad) "繁体" else "简体", "键盘", "设置", "", "剪贴板")
         toolPaint.textSize = 14 * dp
         toolPaint.textAlign = Paint.Align.LEFT
         val icon = 20 * dp
@@ -170,7 +171,7 @@ class CandidateBarView(context: Context) : View(context) {
             val r = tools[i]
             val color = if (id == 0 || (id == 1 && trad)) theme.mintDark else theme.subText
             val tw = toolPaint.measureText(labels[id])
-            val x0 = r.centerX() - (icon + space + tw) / 2
+            val x0 = if (labels[id].isEmpty()) r.centerX() - icon / 2 else r.centerX() - (icon + space + tw) / 2
             val cy = r.centerY()
             when (id) {
                 0 -> Icons.mode(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
@@ -178,6 +179,7 @@ class CandidateBarView(context: Context) : View(context) {
                 2 -> Icons.keyboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
                 3 -> Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
                 4 -> Icons.chevronDown(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                5 -> Icons.clipboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
             }
             toolPaint.color = color
             canvas.drawText(labels[id], x0 + icon + space, cy - (toolPaint.descent() + toolPaint.ascent()) / 2, toolPaint)
@@ -218,6 +220,7 @@ class CandidateBarView(context: Context) : View(context) {
                 2 -> l.onKeyboardClick()
                 3 -> l.onSettingsClick()
                 4 -> l.onHideClick()
+                5 -> l.onClipboardClick()
             }
             return
         }
