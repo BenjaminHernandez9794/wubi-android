@@ -28,6 +28,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_TRADITIONAL, false)
         set(v) = sp.edit().putBoolean(KEY_TRADITIONAL, v).apply()
 
+    /** 联想：上屏后在候选栏显示接下来可能要打的字词 */
+    var prediction: Boolean
+        get() = sp.getBoolean(KEY_PREDICTION, true)
+        set(v) = sp.edit().putBoolean(KEY_PREDICTION, v).apply()
+
     /** 记录剪贴板历史（只存本机） */
     var clipboardHistory: Boolean
         get() = sp.getBoolean(KEY_CLIPBOARD, true)
@@ -67,6 +72,7 @@ class Prefs(context: Context) {
         const val KEY_LAYOUT = "layout"
         const val KEY_TRADITIONAL = "traditional"
         const val KEY_CLIPBOARD = "clipboard_history"
+        const val KEY_PREDICTION = "prediction"
         const val KEY_DICT_AUTO = "dict_auto_update"
         const val KEY_DICT_WIFI = "dict_wifi_only"
         const val KEY_DICT_MIRROR = "dict_mirror"

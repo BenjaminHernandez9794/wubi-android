@@ -16,6 +16,7 @@ import android.content.SharedPreferences
 import com.wubi.ime.engine.DictInstaller
 import com.wubi.ime.engine.DictUpdater
 import com.wubi.ime.engine.ClipboardHistory
+import com.wubi.ime.engine.Predictor
 import android.content.ClipboardManager
 import com.wubi.ime.engine.InputMode
 import com.wubi.ime.engine.Prefs
@@ -33,6 +34,18 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     private var t9View: T9KeyboardView? = null
     private var picker: LayoutPickerView? = null
     private var clipPanel: ClipboardPanelView? = null
+
+    // ---- 联想 ----
+    private var predictor: Predictor? = null
+    private var loadedDictDir: File? = null
+    private var predictorBuilding = false
+    /** 当前显示的联想词（空 = 不显示） */
+    private var predictions: List<String> = emptyList()
+    /** 连续上屏的上一段（学习用户习惯、拼上文）；退格、回车、移光标、换输入框后清掉 */
+    private var lastCommit: String? = null
+    private var predictContext = ""
+    /** 上屏后光标停在哪；光标再移到别处就收起联想。-1 = 还没收到位置，-2 = 无 */
+    private var predictAnchor = -2
     private var clipHistory: ClipboardHistory? = null
     private var clipManager: ClipboardManager? = null
     /** 系统剪贴板变化就记一条（本输入法是默认输入法时 Android 10+ 才允许读） */
@@ -59,10 +72,12 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
             val e = WubiEngine()
             // 先用在线词库（白霜拼音等），加载不了再用 APK 内置词库
             val online = DictUpdater.currentOnlineDir(this)
+            var dir: File? = online
             var err: String? = if (online != null) e.load(online.absolutePath) else "no online dict"
             if (err != null) {
                 if (online != null) Log.w(TAG, "online dict load failed: $err")
-                err = e.load(DictInstaller.install(this).absolutePath)
+                dir = DictInstaller.install(this)
+                err = e.load(dir.absolutePath)
             }
             if (err != null) {
                 Log.e(TAG, "engine load failed: $err")
@@ -71,6 +86,8 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
                 e.openUserDict(File(filesDir, "user_dict.txt").absolutePath)
                 e.setConfig(prefs.engineConfig())
                 engine = e
+                loadedDictDir = dir
+                buildPredictor()
             }
         } catch (t: Throwable) {
             Log.e(TAG, "engine init failed", t)
@@ -89,12 +106,19 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val dir = DictUpdater.currentOnlineDir(this) ?: return
         dictReloadPending = false
         e.load(dir.absolutePath)?.let { Log.w(TAG, "online dict reload failed: $it") }
-            ?: run { applyConfig(currentInputEditorInfo); Log.i(TAG, "online dict reloaded: ${dir.name}") }
+            ?: run {
+                applyConfig(currentInputEditorInfo)
+                Log.i(TAG, "online dict reloaded: ${dir.name}")
+                loadedDictDir = dir
+                buildPredictor()
+            }
     }
 
     override fun onDestroy() {
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
         clipManager?.removePrimaryClipChangedListener(clipListener)
+        predictor?.close()
+        predictor = null
         engine?.close()
         engine = null
         super.onDestroy()
@@ -190,6 +214,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         picker?.visibility = View.GONE
         clipPanel?.visibility = View.GONE
         captureClipboard()  // 输入法没在跑时复制的内容，弹出键盘时补记
+        clearPrediction(breakChain = true)
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         symbols = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
         keyboard?.rows = if (symbols) KeyboardLayouts.SYMBOLS else KeyboardLayouts.QWERTY
@@ -202,6 +227,8 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        clearPrediction(breakChain = true)
+        predictor?.save()
         picker?.visibility = View.GONE
         clipPanel?.visibility = View.GONE
         engine?.reset()
@@ -214,6 +241,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onKey(key: KeyDef) {
         val e = engine
+        clearPrediction(breakChain = key.code == KeyCode.BACKSPACE || key.code == KeyCode.ENTER || key.code == KeyCode.LANG)
         when (key.code) {
             KeyCode.CHAR -> typeChar(applyShift(key.ch))
             KeyCode.SPACE -> {
@@ -253,11 +281,13 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     override fun onClearComposing() {
+        clearPrediction(breakChain = true)
         engine?.let { if (it.composing) it.processKey(WubiEngine.Key.ESCAPE) }
         refresh()
     }
 
     override fun onMoveCursor(steps: Int) {
+        clearPrediction(breakChain = true)
         val e = engine
         if (e != null && e.composing) return  // 组字时不移动光标
         val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
@@ -265,6 +295,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     override fun onBackspaceRepeat() {
+        clearPrediction(breakChain = true)
         backspace()
         refresh()
     }
@@ -317,6 +348,76 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     private fun commit(text: String) {
         if (text.isEmpty()) return
         currentInputConnection?.commitText(text, 1)
+        afterCommit(text)
+    }
+
+    // ---- 联想 ----
+
+    /** 在后台线程建联想索引（拼音词库几十万条），建好再交给主线程 */
+    private fun buildPredictor() {
+        val bin = File(loadedDictDir ?: return, "pinyin.bin")
+        if (!bin.isFile) return
+        predictor?.save()  // 新的会重新读用户习惯文件
+        val userPath = File(filesDir, "predict_user.txt").absolutePath
+        val main = android.os.Handler(mainLooper)
+        Thread({
+            val p = try { Predictor() } catch (t: Throwable) { Log.w(TAG, "predictor init failed", t); return@Thread }
+            val err = p.build(bin.absolutePath, userPath)
+            main.post {
+                if (err != null) { Log.w(TAG, "predictor build failed: $err"); p.close(); return@post }
+                predictor?.close()
+                predictor = p
+            }
+        }, "wubi-predictor").start()
+    }
+
+    private fun predictionAllowed(): Boolean =
+        prefs.prediction && isChinese() && !isPasswordField(currentInputEditorInfo)
+
+    /** 每次上屏后：记下用户的连续输入，算新的联想词 */
+    private fun afterCommit(text: String) {
+        val p = predictor
+        val prev = lastCommit
+        val chained = prev != null
+        if (p != null && chained && isChinese() && prefs.prediction) p.learnPair(prev!!, text)
+        lastCommit = text
+        predictContext = (if (chained) predictContext + text else text).takeLast(8)
+        predictions = if (p != null && predictionAllowed()) {
+            val e = engine
+            p.predict(predictContext).let { list -> if (e != null && prefs.traditional) list.map { e.output(it) }.distinct() else list }
+        } else emptyList()
+        predictAnchor = if (predictions.isEmpty()) -2 else -1
+    }
+
+    /** 收起联想；breakChain = 打断“连续输入”（退格、回车、移光标等） */
+    private fun clearPrediction(breakChain: Boolean = false) {
+        predictions = emptyList()
+        predictAnchor = -2
+        if (breakChain) { lastCommit = null; predictContext = "" }
+    }
+
+    override fun onPrediction(index: Int) {
+        val t = predictions.getOrNull(index) ?: return
+        commit(t)
+        refresh()
+    }
+
+    override fun onPredictionClose() {
+        clearPrediction()
+        refresh()
+    }
+
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+                                   candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        when {
+            predictAnchor == -1 -> predictAnchor = newSelEnd
+            predictAnchor >= 0 && (newSelStart != predictAnchor || newSelEnd != predictAnchor) -> {
+                // 用户点到了别处：联想不再对得上
+                clearPrediction(breakChain = true)
+                refresh()
+            }
+        }
     }
 
     // ---- 候选栏回调 ----
@@ -371,6 +472,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val e = engine
+        if (predictions.isNotEmpty()) { clearPrediction(); refresh() }
         if (e == null || !isChinese() || event.isCtrlPressed || event.isAltPressed) return super.onKeyDown(keyCode, event)
         // 接了实体键盘还在 9 键：打字母时切回 26 键逻辑（引擎关掉 9 键）
         if (t9On && charOf(event)?.let { it in 'a'..'z' } == true) {
@@ -431,6 +533,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     // ---- 9 键回调 ----
 
     override fun onT9Digit(d: Char) {
+        clearPrediction()
         val e = engine
         val r = e?.t9Digit(d)
         if (r == null) commit(d.toString()) else commit(r)
@@ -438,11 +541,13 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
     }
 
     override fun onT9Syllable(index: Int) {
+        clearPrediction()
         engine?.t9Pick(index)
         refresh()
     }
 
     override fun onPunct(text: String) {
+        clearPrediction()
         val e = engine
         if (e != null && e.composing) e.processKey(WubiEngine.Key.SPACE)?.let { commit(it) }
         commit(text)
@@ -505,6 +610,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val e = engine
         if (e != null && e.composing) commit(e.takeRawInput())
         currentInputConnection?.commitText(text, 1)
+        clearPrediction(breakChain = true)
         clipPanel?.visibility = View.GONE
         refresh()
     }
@@ -533,6 +639,12 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         val composing = e != null && e.composing
         var ctx = if (composing) e!!.context() else com.wubi.ime.engine.ComposeContext.EMPTY
         if (t9On && composing) ctx = ctx.copy(input = ctx.preedit)  // 候选栏左边显示拼音而不是数字
+        val predicting = !composing && predictions.isNotEmpty()
+        if (predicting) {
+            ctx = com.wubi.ime.engine.ComposeContext("", "", 0, -1, false, false,
+                predictions.map { com.wubi.ime.engine.Candidate(it, "", com.wubi.ime.engine.CandidateSource.PINYIN) })
+        }
+        bar?.predicting = predicting
         bar?.ctx = ctx
         t9View?.let {
             it.composing = t9On && composing

@@ -122,6 +122,7 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
     var layout by remember { mutableStateOf(prefs.layout) }
     var traditional by remember { mutableStateOf(prefs.traditional) }
     var clipboard by remember { mutableStateOf(prefs.clipboardHistory) }
+    var prediction by remember { mutableStateOf(prefs.prediction) }
     var test by remember { mutableStateOf("") }
 
     Column(
@@ -176,6 +177,15 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
                 Switch(checked = traditional, onCheckedChange = { traditional = it; prefs.traditional = it })
             }
             Text("照常用五笔或拼音输入简体，候选和上屏的是繁体（OpenCC 词典，词组优先，如“头发”→“頭髮”）。也可以点键盘工具栏的“简体/繁体”切换。",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Section("联想") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("打字联想", Modifier.weight(1f))
+                Switch(checked = prediction, onCheckedChange = { prediction = it; prefs.prediction = it })
+            }
+            Text("上屏一个字词后，候选栏接着给出常跟在后面的字词（如“中”→“国”“华”），点一下直接上屏，还能接着联想；点右边 × 收起，打字也会自动收起。常连着打的词会记住并排到前面（只存在手机里）。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 

@@ -209,3 +209,40 @@ JNI_FN(jboolean, nativeTraditionalAvailable)(JNIEnv*, jclass, jlong h) {
 JNI_FN(jstring, nativeOutput)(JNIEnv* env, jclass, jlong h, jstring text) {
   return ToJ(env, E(h)->Output(ToStdUtf16(env, text)));
 }
+
+// ---- 联想（com.wubi.ime.engine.Predictor）----
+// Build 在后台线程做完后才交给主线程用，之后所有调用都在主线程。
+#include "predictor.h"
+
+#define PRED_FN(ret, name) extern "C" JNIEXPORT ret JNICALL Java_com_wubi_ime_engine_Predictor_##name
+
+static wubi::Predictor* P(jlong h) { return reinterpret_cast<wubi::Predictor*>(h); }
+
+PRED_FN(jlong, nativeCreate)(JNIEnv*, jclass) { return reinterpret_cast<jlong>(new wubi::Predictor()); }
+
+PRED_FN(void, nativeDestroy)(JNIEnv*, jclass, jlong h) { delete P(h); }
+
+PRED_FN(jstring, nativeBuild)(JNIEnv* env, jclass, jlong h, jstring pinyinBin, jstring userPath) {
+  P(h)->OpenUser(ToStd(env, userPath));
+  std::string err;
+  if (P(h)->Build(ToStd(env, pinyinBin), &err)) return nullptr;
+  return ToJ(env, err.empty() ? "build failed" : err);
+}
+
+PRED_FN(jobjectArray, nativePredict)(JNIEnv* env, jclass, jlong h, jstring context, jint limit, jint charset) {
+  auto v = P(h)->Predict(ToStdUtf16(env, context), limit, charset);
+  jclass sc = env->FindClass("java/lang/String");
+  jobjectArray arr = env->NewObjectArray(static_cast<jsize>(v.size()), sc, nullptr);
+  for (size_t i = 0; i < v.size(); ++i) {
+    jstring s = ToJ(env, v[i]);
+    env->SetObjectArrayElement(arr, static_cast<jsize>(i), s);
+    env->DeleteLocalRef(s);
+  }
+  return arr;
+}
+
+PRED_FN(void, nativeLearnPair)(JNIEnv* env, jclass, jlong h, jstring prev, jstring next) {
+  P(h)->LearnPair(ToStdUtf16(env, prev), ToStdUtf16(env, next));
+}
+
+PRED_FN(void, nativeSave)(JNIEnv*, jclass, jlong h) { P(h)->SaveUser(); }

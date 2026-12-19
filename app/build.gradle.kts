@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val versionNameStr = "0.2.7"
-val versionCodeInt = 11
+val versionNameStr = "0.2.8"
+val versionCodeInt = 12
 
 // 码表在构建时由 core/data 下的 Python 脚本编译，不进仓库
 val dictOut = layout.buildDirectory.dir("generated/dictAssets")

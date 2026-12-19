@@ -27,6 +27,8 @@ class CandidateBarView(context: Context) : View(context) {
         fun onTraditionalClick()
         fun onHideClick()
         fun onClipboardClick()
+        fun onPrediction(index: Int)
+        fun onPredictionClose()
     }
 
     var listener: Listener? = null
@@ -35,6 +37,9 @@ class CandidateBarView(context: Context) : View(context) {
 
     var ctx: ComposeContext = ComposeContext.EMPTY
         set(v) { field = v; scrollX0 = 0f; layoutCandidates(); invalidate() }
+    /** 联想：ctx 里放的是联想词（不是组字候选），右端是 × 关闭，点词走 onPrediction */
+    var predicting: Boolean = false
+        set(v) { field = v; invalidate() }
     var modeLabel: String = "混输"
         set(v) { field = v; invalidate() }
 
@@ -98,7 +103,11 @@ class CandidateBarView(context: Context) : View(context) {
         contentWidth = x
     }
 
-    private fun candAreaRight(): Float = width - if (ctx.hasPrev || ctx.hasNext) arrowW * 2 else 0f
+    private fun candAreaRight(): Float = width - when {
+        predicting -> arrowW * 1.2f
+        ctx.hasPrev || ctx.hasNext -> arrowW * 2
+        else -> 0f
+    }
 
     override fun onDraw(canvas: Canvas) {
         bgPaint.color = theme.bar
@@ -143,7 +152,11 @@ class CandidateBarView(context: Context) : View(context) {
             }
         }
         canvas.restore()
-        if (ctx.hasPrev || ctx.hasNext) {
+        if (predicting) {
+            bgPaint.color = theme.barLine
+            canvas.drawRect(right, 10 * dp, right + 1 * dp, height - 10 * dp, bgPaint)
+            Icons.close(canvas, iconPaint, (right + width) / 2f, cy, 22 * dp, theme.subText)
+        } else if (ctx.hasPrev || ctx.hasNext) {
             bgPaint.color = theme.barLine
             canvas.drawRect(right, 10 * dp, right + 1 * dp, height - 10 * dp, bgPaint)
             val s = 20 * dp
@@ -225,6 +238,12 @@ class CandidateBarView(context: Context) : View(context) {
             return
         }
         val right = candAreaRight()
+        if (predicting) {
+            if (x >= right) { l.onPredictionClose(); return }
+            val px = x - contentStart + scrollX0
+            slots.firstOrNull { px >= it.left && px <= it.right }?.let { l.onPrediction(it.index) }
+            return
+        }
         if (x >= right) {
             val next = x >= right + arrowW
             if ((next && ctx.hasNext) || (!next && ctx.hasPrev)) l.onPage(next)

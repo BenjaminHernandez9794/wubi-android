@@ -22,6 +22,12 @@ jobs:
           scripts/build-dicts.sh build/dicts
       - name: Engine tests
         run: build/core/engine_tests build/dicts
+      - name: Predictor tests
+        run: |
+          g++ -std=c++17 -O2 -Icore/engine/include -Icore/engine/src -Iapp/src/main/cpp \
+            tests/predictor_tests.cpp app/src/main/cpp/predictor.cpp core/engine/src/dict.cpp core/engine/src/mapped_file.cpp \
+            -o build/predictor_tests
+          build/predictor_tests build/dicts/pinyin.bin
 
   apk:
     runs-on: ubuntu-latest
