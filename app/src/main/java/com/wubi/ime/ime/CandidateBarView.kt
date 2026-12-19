@@ -40,6 +40,9 @@ class CandidateBarView(context: Context) : View(context) {
     /** 联想：ctx 里放的是联想词（不是组字候选），右端是 × 关闭，点词走 onPrediction */
     var predicting: Boolean = false
         set(v) { field = v; invalidate() }
+    /** 有应用新版本：工具栏“设置”上画小红点 */
+    var settingsBadge: Boolean = false
+        set(v) { field = v; invalidate() }
     var modeLabel: String = "混输"
         set(v) { field = v; invalidate() }
 
@@ -190,7 +193,14 @@ class CandidateBarView(context: Context) : View(context) {
                 0 -> Icons.mode(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
                 1 -> Icons.script(canvas, iconPaint, x0 + icon / 2, cy, icon, color, trad)
                 2 -> Icons.keyboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
-                3 -> Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                3 -> {
+                    Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                    if (settingsBadge) {
+                        iconPaint.style = Paint.Style.FILL
+                        iconPaint.color = 0xFFE5484D.toInt()
+                        canvas.drawCircle(x0 + icon - 1 * dp, cy - icon / 2 + 2 * dp, 3.5f * dp, iconPaint)
+                    }
+                }
                 4 -> Icons.chevronDown(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
                 5 -> Icons.clipboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
             }

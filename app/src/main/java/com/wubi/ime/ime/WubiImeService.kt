@@ -209,6 +209,7 @@ class WubiImeService : InputMethodService(), KeyboardView.Listener, CandidateBar
         t9View?.theme = theme
         picker?.theme = theme
         clipPanel?.theme = theme
+        bar?.settingsBadge = prefs.updateAvailable.let { it.isNotEmpty() && it != com.wubi.ime.BuildConfig.VERSION_NAME }
         keyboard?.vibrate = prefs.vibrate
         t9View?.vibrate = prefs.vibrate
         picker?.visibility = View.GONE

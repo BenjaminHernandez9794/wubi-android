@@ -41,7 +41,7 @@ object DictUpdater {
     fun schedule(context: Context) {
         val prefs = Prefs(context)
         val js = context.getSystemService(JobScheduler::class.java) ?: return
-        if (!prefs.dictAutoUpdate) {
+        if (!prefs.dictAutoUpdate && !prefs.appAutoCheck) {
             js.cancel(JOB_DAILY); js.cancel(JOB_NOW)
             return
         }
@@ -55,7 +55,7 @@ object DictUpdater {
                 .setPersisted(true)
                 .build())
         }
-        val hasOnline = currentOnlineDir(context) != null
+        val hasOnline = currentOnlineDir(context) != null || !prefs.dictAutoUpdate
         val now = js.getPendingJob(JOB_NOW)
         if (!hasOnline && (now == null || now.networkType != net)) {
             js.schedule(JobInfo.Builder(JOB_NOW, cn)
@@ -76,21 +76,14 @@ object DictUpdater {
 
     private fun root(context: Context) = File(context.filesDir, "dicts-online")
 
-    /** 镜像前缀拼接（与 update_core.h ApplyMirror 一致）：空 = 直连；没写协议补 https://；末尾补 / */
-    fun applyMirror(mirror: String, url: String): String {
-        var m = mirror.trim()
-        if (m.isEmpty()) return url
-        if (!m.startsWith("http://") && !m.startsWith("https://")) m = "https://$m"
-        if (!m.endsWith("/")) m += "/"
-        return m + url
-    }
+    fun applyMirror(mirror: String, url: String): String = Net.applyMirror(mirror, url)
 
     /** 在后台线程调用。force = 设置页“立即检查”（关了自动更新也查）。 */
     fun runOnce(context: Context, force: Boolean = false): Outcome = synchronized(lock) {
         val prefs = Prefs(context)
         if (!force && !prefs.dictAutoUpdate) return Outcome(Result.DISABLED, "已关闭自动更新")
         try {
-            val m = parseManifest(String(fetch(applyMirror(prefs.dictMirror, MANIFEST_URL), 1 shl 20), Charsets.UTF_8))
+            val m = parseManifest(String(Net.fetch(Net.config(prefs), MANIFEST_URL, 1 shl 20), Charsets.UTF_8))
             prefs.markDictChecked()
             if (currentOnlineDir(context) != null && m.version <= prefs.dictVersion)
                 return Outcome(Result.UP_TO_DATE, "已是最新（${prefs.dictLabel.ifEmpty { prefs.dictVersion }}）")
@@ -146,7 +139,7 @@ object DictUpdater {
         var last: Throwable? = null
         repeat(3) { attempt ->
             try {
-                val gz = fetch(applyMirror(prefs.dictMirror, f.url), f.size + 1)
+                val gz = Net.fetch(Net.config(prefs), f.url, f.size + 1)
                 if (gz.size.toLong() != f.size || sha256(gz) != f.sha256) throw IOException("${f.name} 校验失败")
                 val part = File(dir, f.name + ".part")
                 val md = MessageDigest.getInstance("SHA-256")
@@ -173,41 +166,6 @@ object DictUpdater {
         throw last ?: IOException("${f.name} 下载失败")
     }
 
-    private fun fetch(url: String, limit: Long): ByteArray {
-        var u = URL(url)
-        repeat(6) {
-            val c = (u.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000; readTimeout = 30_000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "wubi-android")
-            }
-            try {
-                val code = c.responseCode
-                if (code in 300..399) {
-                    u = URL(u, c.getHeaderField("Location") ?: throw IOException("跳转没有地址"))
-                    if (u.protocol != "https") throw IOException("拒绝非 https 跳转")
-                    return@repeat
-                }
-                if (code != 200) throw IOException("HTTP $code")
-                return c.inputStream.use { readLimited(it, limit) }
-            } finally { c.disconnect() }
-        }
-        throw IOException("跳转次数过多")
-    }
-
-    private fun readLimited(inp: InputStream, limit: Long): ByteArray {
-        val bos = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(1 shl 16)
-        var total = 0L
-        while (true) {
-            val r = inp.read(buf); if (r < 0) break
-            total += r
-            if (total > limit) throw IOException("文件太大")
-            bos.write(buf, 0, r)
-        }
-        return bos.toByteArray()
-    }
-
     private fun sha256(b: ByteArray) = hex(MessageDigest.getInstance("SHA-256").digest(b))
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -225,6 +183,7 @@ class DictUpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
             val r = DictUpdater.runOnce(applicationContext)
+            if (params.jobInfoIsPeriodic()) try { AppUpdater.check(applicationContext) } catch (_: Throwable) {}
             jobFinished(params, r.result == DictUpdater.Result.FAILED && !params.jobInfoIsPeriodic())
         }.start()
         return true

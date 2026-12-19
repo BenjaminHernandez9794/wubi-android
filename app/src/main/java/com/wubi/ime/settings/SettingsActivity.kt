@@ -49,7 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wubi.ime.BuildConfig
+import com.wubi.ime.engine.AppUpdater
 import com.wubi.ime.engine.DictUpdater
+import com.wubi.ime.engine.Net
+import androidx.compose.material3.LinearProgressIndicator
 import com.wubi.ime.engine.InputMode
 import com.wubi.ime.engine.KeyboardKind
 import com.wubi.ime.engine.Prefs
@@ -198,7 +201,11 @@ private fun SettingsScreen(status: ImeStatus, prefs: Prefs, onEnable: () -> Unit
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
+        UpdateSection(prefs)
+
         DictSection(prefs)
+
+        NetSection(prefs)
 
         Section("按键") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -226,7 +233,6 @@ private fun DictSection(prefs: Prefs) {
     val scope = rememberCoroutineScope()
     var auto by remember { mutableStateOf(prefs.dictAutoUpdate) }
     var wifi by remember { mutableStateOf(prefs.dictWifiOnly) }
-    var mirror by remember { mutableStateOf(prefs.dictMirror) }
     var current by remember { mutableStateOf(dictStatus(context, prefs)) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
@@ -242,9 +248,6 @@ private fun DictSection(prefs: Prefs) {
             Switch(checked = wifi, enabled = auto,
                 onCheckedChange = { wifi = it; prefs.dictWifiOnly = it; DictUpdater.schedule(context) })
         }
-        OutlinedTextField(value = mirror, onValueChange = { mirror = it; prefs.dictMirror = it },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("GitHub 镜像（可留空）") }, placeholder = { Text("例如 https://ghfast.top/") })
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(enabled = !checking, onClick = {
                 checking = true; result = "正在检查…"
@@ -256,6 +259,95 @@ private fun DictSection(prefs: Prefs) {
             if (result.isNotEmpty()) Text(result, Modifier.padding(start = 12.dp), fontSize = 13.sp)
         }
         Text("拼音用白霜拼音（约 61 万词），五笔码表和繁体词典也一起更新。每天在后台检查一次，有新版本就静默下载、校验后换上，不用重启输入法；下载完成前用内置词库。网络只用来下载词库，输入内容不会上传。",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun NetSection(prefs: Prefs) {
+    var mirror by remember { mutableStateOf(prefs.dictMirror) }
+    var proxy by remember { mutableStateOf(prefs.proxy) }
+    val proxyError = try { Net.parseProxy(proxy); null } catch (e: IllegalArgumentException) { e.message }
+    Section("下载网络") {
+        OutlinedTextField(value = proxy, onValueChange = { proxy = it; prefs.proxy = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true, isError = proxyError != null,
+            label = { Text("代理地址（可留空）") }, placeholder = { Text("例如 127.0.0.1:7890 或 socks5://192.168.1.2:1080") },
+            supportingText = proxyError?.let { { Text(it) } })
+        OutlinedTextField(value = mirror, onValueChange = { mirror = it; prefs.dictMirror = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("GitHub 加速镜像（可留空）") }, placeholder = { Text("例如 https://ghfast.top/") })
+        Text("在线词库和应用更新都从 GitHub 下载，连不上时可以填代理（HTTP 或 SOCKS5，写 主机:端口；不写类型按 HTTP）或加速镜像（加在下载地址前面）。两个都填时经代理访问镜像。",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun UpdateSection(prefs: Prefs) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val (_, curName) = remember { AppUpdater.currentVersion(context) }
+    var auto by remember { mutableStateOf(prefs.appAutoCheck) }
+    var info by remember { mutableStateOf<AppUpdater.Info?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(-1f) }
+    var message by remember { mutableStateOf(prefs.updateAvailable.let { if (it.isEmpty()) "" else "有新版本 $it，点“检查更新”查看" }) }
+
+    fun check() {
+        busy = true; message = "正在检查…"
+        scope.launch {
+            message = try {
+                val r = withContext(Dispatchers.IO) { AppUpdater.check(context.applicationContext) }
+                info = r
+                if (r == null) "已是最新版本" else "发现新版本 ${r.versionName}"
+            } catch (t: Throwable) { "检查失败：${t.message ?: t.javaClass.simpleName}" }
+            busy = false
+        }
+    }
+
+    fun downloadAndInstall(i: AppUpdater.Info) {
+        if (!AppUpdater.canInstall(context)) {
+            message = "请先允许本应用“安装未知应用”，再回来点一次"
+            AppUpdater.openInstallPermission(context)
+            return
+        }
+        busy = true; progress = 0f; message = "正在下载…"
+        scope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) {
+                    AppUpdater.download(context.applicationContext, i) { n, total ->
+                        scope.launch { progress = if (total > 0) n.toFloat() / total else -1f }
+                    }
+                }
+                message = "下载完成，按提示安装"
+                AppUpdater.install(context, apk)
+            } catch (t: Throwable) {
+                message = "下载失败：${t.message ?: t.javaClass.simpleName}"
+            }
+            progress = -1f; busy = false
+        }
+    }
+
+    Section("应用更新") {
+        Text("当前版本 $curName")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("每天自动检查新版本", Modifier.weight(1f))
+            Switch(checked = auto, onCheckedChange = { auto = it; prefs.appAutoCheck = it; DictUpdater.schedule(context) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(enabled = !busy, onClick = { check() }) { Text("检查更新") }
+            info?.let { i ->
+                Button(enabled = !busy, modifier = Modifier.padding(start = 12.dp), onClick = { downloadAndInstall(i) }) {
+                    Text("下载并安装")
+                }
+            }
+        }
+        if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        if (message.isNotEmpty()) Text(message, fontSize = 13.sp)
+        info?.notes?.takeIf { it.isNotBlank() }?.let {
+            Text(it.lines().filter { l -> l.isNotBlank() && !l.startsWith("下载") }.map { l -> l.trimStart('#', ' ') }.take(12).joinToString("\n"),
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("新版本从 GitHub 下载，校验通过后交给系统安装，设置和词库都保留。有新版本时键盘工具栏的“设置”上会有小红点。",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

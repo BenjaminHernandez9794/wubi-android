@@ -71,3 +71,30 @@ jobs:
           files: out/*.apk
           prerelease: ${{ contains(github.ref_name, '-') || startsWith(github.ref_name, 'v0.') }}
           body_path: docs/release-notes.md
+      - name: Update manifest (应用在线更新)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oP 'versionNameStr = "\K[^"]+' app/build.gradle.kts)
+          VC=$(grep -oP 'versionCodeInt = \K[0-9]+' app/build.gradle.kts)
+          APK="out/wubi-android-$V.apk"
+          python3 - "$V" "$VC" "$APK" "${{ github.ref_name }}" "${{ github.repository }}" > out/update.json <<'PY'
+          import hashlib, json, os, sys
+          v, vc, apk, tag, repo = sys.argv[1:6]
+          data = open(apk, "rb").read()
+          print(json.dumps({
+              "format": 1,
+              "versionCode": int(vc),
+              "versionName": v,
+              "url": f"https://github.com/{repo}/releases/download/{tag}/{os.path.basename(apk)}",
+              "size": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "notes": open("docs/release-notes.md", encoding="utf-8").read(),
+          }, ensure_ascii=False, indent=1))
+          PY
+          cat out/update.json | head -8
+          gh release view update >/dev/null 2>&1 || \
+            gh release create update --prerelease --target "$GITHUB_SHA" --title "更新清单（自动生成）" \
+              --notes "安卓端应用内“检查更新”读取这里的 update.json，请勿删除。"
+          gh release upload update out/update.json --clobber

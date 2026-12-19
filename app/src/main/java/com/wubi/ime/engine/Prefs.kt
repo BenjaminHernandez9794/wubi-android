@@ -28,6 +28,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_TRADITIONAL, false)
         set(v) = sp.edit().putBoolean(KEY_TRADITIONAL, v).apply()
 
+    /** 网络代理（在线词库、应用更新下载用）：主机:端口 / http://… / socks5://… */
+    var proxy: String
+        get() = sp.getString(KEY_PROXY, "") ?: ""
+        set(v) = sp.edit().putString(KEY_PROXY, v.trim()).apply()
+
+    /** 每天自动检查应用新版本 */
+    var appAutoCheck: Boolean
+        get() = sp.getBoolean(KEY_APP_AUTO, true)
+        set(v) = sp.edit().putBoolean(KEY_APP_AUTO, v).apply()
+
+    /** 检查到的新版本号（空 = 没有），工具栏“设置”显示小红点 */
+    var updateAvailable: String
+        get() = sp.getString(KEY_UPDATE_AVAILABLE, "") ?: ""
+        set(v) = sp.edit().putString(KEY_UPDATE_AVAILABLE, v).apply()
+
     /** 联想：上屏后在候选栏显示接下来可能要打的字词 */
     var prediction: Boolean
         get() = sp.getBoolean(KEY_PREDICTION, true)
@@ -73,6 +88,9 @@ class Prefs(context: Context) {
         const val KEY_TRADITIONAL = "traditional"
         const val KEY_CLIPBOARD = "clipboard_history"
         const val KEY_PREDICTION = "prediction"
+        const val KEY_PROXY = "proxy"
+        const val KEY_APP_AUTO = "app_auto_check"
+        const val KEY_UPDATE_AVAILABLE = "update_available"
         const val KEY_DICT_AUTO = "dict_auto_update"
         const val KEY_DICT_WIFI = "dict_wifi_only"
         const val KEY_DICT_MIRROR = "dict_mirror"
