@@ -85,8 +85,8 @@ class CandidateBarView(context: Context) : View(context) {
         layoutCandidates()
         // 模式按钮文字长，多给一点宽度
         toolIds = if (traditional == null) intArrayOf(0, 2, 5, 3, 4) else intArrayOf(0, 1, 2, 5, 3, 4)
-        val all = floatArrayOf(1.25f, 0.95f, 0.95f, 0.95f, 0.55f, 1.15f)
-        val weights = toolIds.map { all[it] }
+        // 只显示图标，各格等宽
+        val weights = toolIds.map { 1f }
         val unit = w / weights.sum()
         var x = 0f
         for (i in toolIds.indices) { tools[i].set(x, 0f, x + weights[i] * unit, h.toFloat()); x += weights[i] * unit }
@@ -175,39 +175,31 @@ class CandidateBarView(context: Context) : View(context) {
         }
     }
 
-    /** 工具栏：图标 + 文字，整组在各自格子里居中 */
+    /** 工具栏：只画图标（文字太挤，模式名看空格键），各格居中 */
     private fun drawTools(canvas: Canvas) {
         val trad = traditional == true
-        val labels = arrayOf(modeLabel, if (trad) "繁体" else "简体", "键盘", "设置", "", "剪贴板")
-        toolPaint.textSize = 14 * dp
-        toolPaint.textAlign = Paint.Align.LEFT
-        val icon = 20 * dp
-        val space = 6 * dp
+        val icon = 24 * dp
         for ((i, id) in toolIds.withIndex()) {
             val r = tools[i]
             val color = if (id == 0 || (id == 1 && trad)) theme.mintDark else theme.subText
-            val tw = toolPaint.measureText(labels[id])
-            val x0 = if (labels[id].isEmpty()) r.centerX() - icon / 2 else r.centerX() - (icon + space + tw) / 2
+            val cx = r.centerX()
             val cy = r.centerY()
             when (id) {
-                0 -> Icons.mode(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
-                1 -> Icons.script(canvas, iconPaint, x0 + icon / 2, cy, icon, color, trad)
-                2 -> Icons.keyboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                0 -> Icons.mode(canvas, iconPaint, cx, cy, icon, color)
+                1 -> Icons.script(canvas, iconPaint, cx, cy, icon, color, trad)
+                2 -> Icons.keyboard(canvas, iconPaint, cx, cy, icon, color)
                 3 -> {
-                    Icons.gear(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                    Icons.gear(canvas, iconPaint, cx, cy, icon, color)
                     if (settingsBadge) {
                         iconPaint.style = Paint.Style.FILL
                         iconPaint.color = 0xFFE5484D.toInt()
-                        canvas.drawCircle(x0 + icon - 1 * dp, cy - icon / 2 + 2 * dp, 3.5f * dp, iconPaint)
+                        canvas.drawCircle(cx + icon / 2 - 1 * dp, cy - icon / 2 + 2 * dp, 3.5f * dp, iconPaint)
                     }
                 }
-                4 -> Icons.chevronDown(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
-                5 -> Icons.clipboard(canvas, iconPaint, x0 + icon / 2, cy, icon, color)
+                4 -> Icons.chevronDown(canvas, iconPaint, cx, cy, icon, color)
+                5 -> Icons.clipboard(canvas, iconPaint, cx, cy, icon, color)
             }
-            toolPaint.color = color
-            canvas.drawText(labels[id], x0 + icon + space, cy - (toolPaint.descent() + toolPaint.ascent()) / 2, toolPaint)
         }
-        toolPaint.textAlign = Paint.Align.CENTER
     }
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
