@@ -17,7 +17,7 @@ import android.widget.OverScroller
 import com.wubi.ime.engine.ClipboardHistory
 
 /**
- * 剪贴板面板：盖在键盘区上。两列卡片，点卡片粘贴到输入框；卡片右上角 × 删除；长按置顶/取消置顶。
+ * 剪贴板面板：盖在键盘区上。每条一行铺满宽度，点卡片粘贴到输入框；卡片右上角 × 删除；长按置顶/取消置顶。
  * 顶部：标题、「清空」（置顶的保留）、「键盘」返回。
  */
 class ClipboardPanelView(context: Context) : View(context) {
@@ -43,7 +43,7 @@ class ClipboardPanelView(context: Context) : View(context) {
     private val headerH = 42 * dp
     private val pad = 8 * dp
     private val gap = 6 * dp
-    private val cardH = 72 * dp
+    private val cardH = 48 * dp
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -74,21 +74,20 @@ class ClipboardPanelView(context: Context) : View(context) {
     private fun relayout() {
         cards.clear()
         if (width == 0) return
-        val cw = (width - pad * 2 - gap) / 2
-        val textW = (cw - 12 * dp - 22 * dp).toInt().coerceAtLeast(1)
-        entries.forEachIndexed { i, e ->
-            val col = i % 2
-            val row = i / 2
-            val x = pad + col * (cw + gap)
-            val y = headerH + row * (cardH + gap)
+        // 每条一行铺满宽度，最多两行文字，高度随文字
+        val cw = width - pad * 2
+        val textW = (cw - 12 * dp - 58 * dp).toInt().coerceAtLeast(1)
+        var y = headerH + pad
+        for (e in entries) {
             val text = e.text.replace(Regex("\\s+"), " ").trim().take(300)
             val sl = StaticLayout.Builder.obtain(text, 0, text.length, body, textW)
-                .setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END)
+                .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
-            cards += Card(e, RectF(x, y, x + cw, y + cardH), sl)
+            val h = maxOf(cardH, sl.height + 24 * dp)
+            cards += Card(e, RectF(pad, y, pad + cw, y + h), sl)
+            y += h + gap
         }
-        val rows = (entries.size + 1) / 2
-        contentH = rows * (cardH + gap) + pad
+        contentH = y - headerH + pad
         clampScroll()
     }
 
@@ -112,11 +111,11 @@ class ClipboardPanelView(context: Context) : View(context) {
             }
             body.color = theme.text
             canvas.save()
-            canvas.translate(r.left + 12 * dp, r.top + 10 * dp)
+            canvas.translate(r.left + 12 * dp, r.top + (r.height() - c.layout.height) / 2)
             c.layout.draw(canvas)
             canvas.restore()
-            Icons.close(canvas, iconPaint, r.right - 14 * dp, r.top + 14 * dp, 18 * dp, theme.muted)
-            if (c.entry.pinned) Icons.pin(canvas, iconPaint, r.right - 14 * dp, r.bottom - 16 * dp, 16 * dp, theme.mint)
+            Icons.close(canvas, iconPaint, r.right - 20 * dp, r.centerY(), 20 * dp, theme.muted)
+            if (c.entry.pinned) Icons.pin(canvas, iconPaint, r.right - 44 * dp, r.centerY(), 16 * dp, theme.mint)
         }
         canvas.restore()
         if (cards.isEmpty()) {
@@ -226,9 +225,8 @@ class ClipboardPanelView(context: Context) : View(context) {
             clearBtn.contains(x, y) -> if (entries.any { !it.pinned }) l.onClipClear()
             else -> {
                 val c = cardAt(x, y) ?: return
-                val cy = y + scrollY0
-                // 右上角 × 的点按区域放大到 36dp
-                if (x > c.rect.right - 36 * dp && cy < c.rect.top + 32 * dp) l.onClipDelete(c.entry)
+                // 右端 × 的点按区域 40dp 宽
+                if (x > c.rect.right - 40 * dp) l.onClipDelete(c.entry)
                 else l.onClipPaste(c.entry.text)
             }
         }
