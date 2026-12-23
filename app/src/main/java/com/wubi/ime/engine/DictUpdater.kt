@@ -23,7 +23,7 @@ import java.util.zip.GZIPInputStream
  */
 object DictUpdater {
     const val MANIFEST_URL = "https://github.com/BenjaminHernandez9794/wubi/releases/download/dicts/dicts.json"
-    private const val FORMAT = 1
+    private const val FORMAT = 2
     private val NAMES = setOf("pinyin.bin", "wubi86.bin", "s2t.bin")
     private const val MAX_SIZE = 96L shl 20
     private const val JOB_DAILY = 7101
